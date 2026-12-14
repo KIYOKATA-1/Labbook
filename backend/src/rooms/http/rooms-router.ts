@@ -1,4 +1,6 @@
 import { json, Router } from "express";
+import { readSessionToken, requireSession, sameOrigin } from "../../auth/session-http.ts";
+import type { Sessions } from "../../auth/sessions.ts";
 import type { CreateBooking } from "../application/create-booking.ts";
 import type { GetRoomSchedule } from "../application/get-room-schedule.ts";
 import type { ListRooms } from "../application/list-rooms.ts";
@@ -12,8 +14,10 @@ export function createRoomsRouter(
   getRoomSchedule: GetRoomSchedule,
   createBooking: CreateBooking,
   slots: SlotRepository,
+  sessions: Sessions,
 ) {
   const router = Router();
+  const authorizeBooking = requireSession(sessions);
 
   router.get("/", async (_request, response) => {
     response.json(await listRooms.execute());
@@ -26,7 +30,9 @@ export function createRoomsRouter(
       return;
     }
 
-    const schedule = await getRoomSchedule.execute(request.params.roomId, date);
+    response.set("Cache-Control", "private, no-store");
+    const user = await sessions.getUser(readSessionToken(request));
+    const schedule = await getRoomSchedule.execute(request.params.roomId, date, user?.id ?? null);
     if (schedule === null) {
       response.status(404).json({ message: "Аудитория не найдена" });
       return;
@@ -35,7 +41,7 @@ export function createRoomsRouter(
     response.json(schedule);
   });
 
-  router.post("/:roomId/bookings", json(), createBookingHandler(createBooking));
+  router.post("/:roomId/bookings", sameOrigin, authorizeBooking, json(), createBookingHandler(createBooking));
 
   router.get("/:roomId/slots", async (request, response) => {
     const { date } = request.query;
@@ -44,10 +50,12 @@ export function createRoomsRouter(
       return;
     }
 
-    response.json(await slots.listForDay(request.params.roomId, date));
+    response.set("Cache-Control", "private, no-store");
+    const user = await sessions.getUser(readSessionToken(request));
+    response.json(await slots.listForDay(request.params.roomId, date, user?.id ?? null));
   });
 
-  router.post("/:roomId/slots/:slotId/bookings", createSlotBookingHandler(createBooking));
+  router.post("/:roomId/slots/:slotId/bookings", sameOrigin, authorizeBooking, createSlotBookingHandler(createBooking));
 
   return router;
 }

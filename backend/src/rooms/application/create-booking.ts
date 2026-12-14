@@ -19,11 +19,11 @@ export class CreateBooking {
     this.repository = repository;
   }
 
-  forSlot(roomId: string, slotId: string) {
-    return this.repository.createForSlot(roomId, slotId);
+  forSlot(roomId: string, slotId: string, userId: string) {
+    return this.repository.createForSlot(roomId, slotId, userId);
   }
 
-  execute(roomId: string, startsAtInput: unknown, endsAtInput: unknown): Promise<CreateBookingResult> {
+  execute(roomId: string, startsAtInput: unknown, endsAtInput: unknown, userId: string): Promise<CreateBookingResult> {
     const startsAt = parseInstant(startsAtInput);
     const endsAt = parseInstant(endsAtInput);
 
@@ -31,6 +31,6 @@ export class CreateBooking {
       return Promise.resolve({ status: "invalid-time" });
     }
 
-    return this.repository.create(roomId, startsAt, endsAt);
+    return this.repository.create(roomId, startsAt, endsAt, userId);
   }
 }

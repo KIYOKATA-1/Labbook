@@ -1,4 +1,4 @@
-import { fetchApi } from "../fetch-api";
+import { fetchWithSession } from "../../auth/session";
 
 export interface ScheduleEntry {
   title: string;
@@ -26,7 +26,7 @@ export async function getSchedule(roomId: string, date: string | string[]): Prom
   for (const value of [date].flat()) query.append("date", value);
 
   try {
-    const response = await fetchApi(`/rooms/${encodeURIComponent(roomId)}/schedule?${query}`);
+    const response = await fetchWithSession(`/rooms/${encodeURIComponent(roomId)}/schedule?${query}`);
 
     if (response.status === 404) return { status: "not-found" };
     if (response.status === 400) return { status: "invalid-date" };

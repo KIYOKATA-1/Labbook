@@ -12,21 +12,21 @@ export class PostgresBookingRepository implements BookingRepository {
     this.pool = pool;
   }
 
-  create(roomId: string, startsAt: Date, endsAt: Date) {
-    return this.createLocked(roomId, { startsAt, endsAt });
+  create(roomId: string, startsAt: Date, endsAt: Date, userId: string) {
+    return this.createLocked(roomId, { startsAt, endsAt }, userId);
   }
 
-  createForSlot(roomId: string, slotId: string) {
-    return this.createLocked(roomId, slotId);
+  createForSlot(roomId: string, slotId: string, userId: string) {
+    return this.createLocked(roomId, slotId, userId);
   }
 
-  private async createLocked(roomId: string, source: Interval | string): Promise<CreateBookingResult> {
+  private async createLocked(roomId: string, source: Interval | string, userId: string): Promise<CreateBookingResult> {
     const client = await this.pool.connect();
     let committed = false;
 
     try {
       await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
-      // A separate statement after the lock sees the previous writer's committed booking.
+
       const room = await client.query("SELECT id FROM rooms WHERE id = $1 FOR UPDATE", [roomId]);
       if (room.rowCount === 0) return { status: "not-found" };
       let interval;
@@ -48,8 +48,8 @@ export class PostgresBookingRepository implements BookingRepository {
       if (!slotId && startsAt.getTime() < Date.now()) return { status: "invalid-time" };
 
       const { rows } = await client.query<Booking>(
-        `INSERT INTO bookings (id, room_id, starts_at, ends_at, slot_id)
-         SELECT $4, $1, $2, $3, $5
+        `INSERT INTO bookings (id, room_id, starts_at, ends_at, slot_id, user_id)
+         SELECT $4, $1, $2, $3, $5, $6
          WHERE NOT EXISTS (
            SELECT 1 FROM schedule_entries
            WHERE room_id = $1 AND starts_at < $3 AND ends_at > $2
@@ -60,7 +60,7 @@ export class PostgresBookingRepository implements BookingRepository {
          ON CONFLICT (slot_id) DO NOTHING
          RETURNING id, room_id AS "roomId", starts_at AS "startsAt",
                    ends_at AS "endsAt", created_at AS "createdAt"`,
-        [roomId, startsAt, endsAt, randomUUID(), slotId],
+        [roomId, startsAt, endsAt, randomUUID(), slotId, userId],
       );
 
       if (rows.length === 0) return { status: "conflict" };

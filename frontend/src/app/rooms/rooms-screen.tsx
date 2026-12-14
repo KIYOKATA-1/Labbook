@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Form from "next/form";
 import Link from "next/link";
+import { getCurrentUser } from "../auth/session";
 import { getSchedule } from "./[roomId]/get-schedule";
 import { campusDate, campusToday } from "./campus-time";
 import { getRooms, type Room } from "./get-rooms";
@@ -49,7 +50,7 @@ export function ScheduleLoading() {
 }
 
 async function Schedule({ room, date }: { room: Room; date: string }) {
-  const [schedule, slots] = await Promise.all([getSchedule(room.id, date), getSlots(room.id, date)]);
+  const [schedule, slots, user] = await Promise.all([getSchedule(room.id, date), getSlots(room.id, date), getCurrentUser()]);
   if (schedule.status === "invalid-date") return <p role="alert">Укажите корректную дату</p>;
   if (schedule.status === "not-found") return <p role="alert">Аудитория не найдена</p>;
   if (schedule.status !== "ok" || !slots) return <LoadError title="Не удалось загрузить расписание" />;
@@ -58,12 +59,12 @@ async function Schedule({ room, date }: { room: Room; date: string }) {
   const slotIntervals = new Set(slots.map((slot) => `${slot.startsAt}/${slot.endsAt}`));
   for (const entry of schedule.entries) {
     if (!slotIntervals.has(`${entry.startsAt}/${entry.endsAt}`)) {
-      rows.push({ ...entry, status: "occupied" });
+      rows.push({ ...entry, status: entry.title === "Моя бронь" ? "mine" : "occupied" });
     }
   }
   rows.sort((first, second) => Date.parse(first.startsAt) - Date.parse(second.startsAt));
   return rows.length > 0
-    ? <SlotList room={room} date={date} rows={rows} />
+    ? <SlotList room={room} date={date} rows={rows} signedIn={Boolean(user)} />
     : <p className={styles.muted}>На эту дату нет слотов и занятий</p>;
 }
 

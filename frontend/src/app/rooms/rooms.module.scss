@@ -346,3 +346,24 @@
 @media (max-width: 330px) {
   .headerInner nav { display: none; }
 }
+
+.account {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .65rem;
+  margin-inline-start: auto;
+  color: #c7d7ee;
+  font-size: .875rem;
+  text-align: right;
+}
+
+.logoutError { color: #ffc1c0; font-size: .75rem; margin: .3rem 0 0; }
+
+.badge[data-status="mine"] { background: #62a6f832; color: #b9dcff; }
+
+@media (max-width: 580px) {
+  .headerInner { gap: .65rem; }
+  .headerInner nav { display: none; }
+  .account { font-size: .75rem; }
+}

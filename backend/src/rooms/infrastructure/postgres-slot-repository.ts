@@ -9,10 +9,15 @@ export class PostgresSlotRepository implements SlotRepository {
     this.pool = pool;
   }
 
-  async listForDay(roomId: string, date: string) {
+  async listForDay(roomId: string, date: string, userId: string | null) {
     const { rows } = await this.pool.query<RoomSlot>(
       `SELECT slot.id, slot.starts_at AS "startsAt", slot.ends_at AS "endsAt",
               CASE WHEN EXISTS (
+                       SELECT 1 FROM bookings
+                       WHERE user_id = $3 AND room_id = slot.room_id
+                         AND starts_at = slot.starts_at AND ends_at = slot.ends_at
+                   ) THEN 'mine'
+                   WHEN EXISTS (
                        SELECT 1 FROM bookings
                        WHERE room_id = slot.room_id
                          AND starts_at < slot.ends_at AND ends_at > slot.starts_at
@@ -29,7 +34,7 @@ export class PostgresSlotRepository implements SlotRepository {
          AND slot.starts_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Almaty')
          AND slot.starts_at < (($2::date + 1)::timestamp AT TIME ZONE 'Asia/Almaty')
        ORDER BY slot.starts_at, slot.ends_at, slot.id`,
-      [roomId, date],
+      [roomId, date, userId],
     );
 
     return rows;

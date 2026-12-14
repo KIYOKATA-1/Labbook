@@ -1,21 +1,23 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { getCurrentUser } from "../auth/session";
+import { LogoutForm } from "../auth/logout-form";
+import { SiteHeader } from "../site-header";
 import styles from "./rooms.module.scss";
 
-export default function RoomsLayout({ children }: { children: ReactNode }) {
+export default async function RoomsLayout({ children }: { children: ReactNode }) {
+  const user = await getCurrentUser();
+
   return (
     <>
-      <header className={styles.header}>
-        <div className={styles.headerInner}>
-          <Link href="/rooms" className={styles.brand}>
-            <span className={styles.brandIcon} aria-hidden="true"><span className={styles.monitor} /></span>
-            LabBook
-          </Link>
-          <nav aria-label="Основная навигация">
-            <Link href="/rooms" className={styles.navLink} aria-current="page">Аудитории</Link>
-          </nav>
+      <SiteHeader>
+        <nav aria-label="Основная навигация">
+          <Link href="/rooms" className={styles.navLink} aria-current="page">Аудитории</Link>
+        </nav>
+        <div className={styles.account}>
+          {user ? <><span>{user.name}</span><LogoutForm /></> : <Link href="/login" className={styles.navLink}>Войти</Link>}
         </div>
-      </header>
+      </SiteHeader>
       {children}
     </>
   );

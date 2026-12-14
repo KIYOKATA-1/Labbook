@@ -27,7 +27,7 @@ function sendBookingResult(
 export function createBookingHandler(createBooking: CreateBooking) {
   return async (request: Request<{ roomId: string }>, response: Response) => {
     const result = await createBooking.execute(
-      request.params.roomId, request.body?.startsAt, request.body?.endsAt,
+      request.params.roomId, request.body?.startsAt, request.body?.endsAt, response.locals.userId,
     );
     sendBookingResult(response, result, "Этот интервал уже занят");
   };
@@ -41,7 +41,7 @@ export function createSlotBookingHandler(createBooking: CreateBooking) {
       return;
     }
 
-    const result = await createBooking.forSlot(roomId, slotId);
+    const result = await createBooking.forSlot(roomId, slotId, response.locals.userId);
     sendBookingResult(response, result, "Этот слот уже занят", "Аудитория или слот не найдены");
   };
 }

@@ -3,6 +3,53 @@ export const openApi = {
   info: { title: "LabBook API", version: "0.1.0" },
   servers: [{ url: "/" }],
   paths: {
+    "/auth/login": {
+      post: {
+        summary: "Войти и получить сессионную cookie",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["email", "password"],
+                properties: {
+                  email: { type: "string", format: "email" },
+                  password: { type: "string", format: "password" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Текущий пользователь. Сессия действует восемь часов.",
+            headers: { "Set-Cookie": { schema: { type: "string" } } },
+            content: { "application/json": { schema: { $ref: "#/components/schemas/User" } } },
+          },
+          "401": { description: "Неверная почта или пароль" },
+        },
+      },
+    },
+    "/auth/me": {
+      get: {
+        summary: "Получить текущего пользователя",
+        security: [{ sessionCookie: [] }],
+        responses: {
+          "200": {
+            description: "Текущий пользователь",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/User" } } },
+          },
+          "401": { description: "Сессия отсутствует или истекла" },
+        },
+      },
+    },
+    "/auth/logout": {
+      post: {
+        summary: "Завершить текущую сессию",
+        responses: { "204": { description: "Сессия завершена, cookie очищена" } },
+      },
+    },
     "/rooms": {
       get: {
         summary: "Получить список аудиторий",
@@ -85,6 +132,7 @@ export const openApi = {
       post: {
         summary: "Забронировать готовый слот",
         operationId: "bookRoomSlot",
+        security: [{ sessionCookie: [] }],
         parameters: [
           { name: "roomId", in: "path", required: true, schema: { type: "string" } },
           { name: "slotId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
@@ -95,6 +143,7 @@ export const openApi = {
             content: { "application/json": { schema: { $ref: "#/components/schemas/Booking" } } },
           },
           "400": { description: "Время слота уже наступило" },
+          "401": { description: "Требуется вход" },
           "404": { description: "Аудитория или слот не найдены" },
           "409": { description: "Этот слот уже занят" },
         },
@@ -104,6 +153,7 @@ export const openApi = {
       post: {
         summary: "Забронировать аудиторию",
         operationId: "createBooking",
+        security: [{ sessionCookie: [] }],
         description: "Начало должно быть в будущем. Соседние интервалы допустимы.",
         parameters: [
           {
@@ -142,6 +192,7 @@ export const openApi = {
             },
           },
           "400": { description: "Неверное время или интервал уже начался" },
+          "401": { description: "Требуется вход" },
           "404": { description: "Аудитория не найдена" },
           "409": { description: "Интервал пересекается с занятием или бронью" },
           "500": { description: "Внутренняя ошибка сервера" },
@@ -150,7 +201,20 @@ export const openApi = {
     },
   },
   components: {
+    securitySchemes: {
+      sessionCookie: { type: "apiKey", in: "cookie", name: "labbook_session" },
+    },
     schemas: {
+      User: {
+        type: "object",
+        required: ["id", "name", "email", "role"],
+        properties: {
+          id: { type: "string", format: "uuid" },
+          name: { type: "string" },
+          email: { type: "string", format: "email" },
+          role: { type: "string", enum: ["student", "admin"] },
+        },
+      },
       Room: {
         type: "object",
         required: ["id", "number", "building", "capacity"],
@@ -177,7 +241,7 @@ export const openApi = {
           id: { type: "string", format: "uuid" },
           startsAt: { $ref: "#/components/schemas/BookingInstant" },
           endsAt: { $ref: "#/components/schemas/BookingInstant" },
-          status: { type: "string", enum: ["available", "occupied", "past"] },
+          status: { type: "string", enum: ["available", "occupied", "past", "mine"] },
         },
       },
       BookingInstant: {

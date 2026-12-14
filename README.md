@@ -43,6 +43,10 @@ docker compose --env-file backend/.env exec -T postgres \
 
 docker compose --env-file backend/.env exec -T postgres \
   sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backend/db/migrations/005_create_users_and_sessions.sql
+
+docker compose --env-file backend/.env exec -T postgres \
+  sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   < backend/db/seeds/rooms.sql
 
 docker compose --env-file backend/.env exec -T postgres \
@@ -87,9 +91,26 @@ API_BASE_URL=http://127.0.0.1:8001 pnpm --dir frontend dev --port 3001
 
 Для этих портов используйте [ссылку на тестовое расписание](http://localhost:3001/rooms/a-204?date=2026-12-14).
 
+## Вход
+
+Задайте локальные пароли `SEED_STUDENT_PASSWORD` и `SEED_ADMIN_PASSWORD` в `backend/.env`, затем выполните `pnpm --dir backend seed:users`. Seed создаёт аккаунты `student@labbook.local` (Анна Смирнова) и `admin@labbook.local` (Павел Орлов). Повторный запуск сохраняет существующие пароли.
+
+Откройте [страницу входа](http://localhost:3000/login) или [страницу на проверочном порту 3001](http://localhost:3001/login). Сессия действует восемь часов. Для HTTPS задайте `SESSION_COOKIE_SECURE=true` в настройках Express.
+
+Для проверки API через curl создайте временный файл cookie. При запуске API на 8001 обновите `LABBOOK_API_URL`.
+
+```sh
+export LABBOOK_API_URL=http://127.0.0.1:8000
+LABBOOK_COOKIE_JAR=$(mktemp)
+node --env-file=backend/.env -e 'process.stdout.write(JSON.stringify({email:"student@labbook.local",password:process.env.SEED_STUDENT_PASSWORD}))' \
+  | curl --fail-with-body -c "$LABBOOK_COOKIE_JAR" "$LABBOOK_API_URL/auth/login" \
+    -H 'Content-Type: application/json' --data-binary @-
+curl --fail -b "$LABBOOK_COOKIE_JAR" "$LABBOOK_API_URL/auth/me"
+```
+
 ## Бронирование
 
-Нажмите **Выбрать слот**, проверьте аудиторию и время кампуса в диалоге и нажмите **Подтвердить бронь**. Статус подтверждённого слота меняется на «Занято».
+Войдите, нажмите **Выбрать слот**, проверьте аудиторию и время кампуса в диалоге и нажмите **Подтвердить бронь**. Владелец видит «Моя бронь», остальные видят «Занято». Старые брони без владельца отображаются как «Занято».
 
 Запросите слоты на дату из периода seed и подставьте идентификатор слота со статусом `available`.
 
@@ -98,7 +119,7 @@ export LABBOOK_API_URL=http://127.0.0.1:8000
 export LABBOOK_SLOT_DATE=2026-12-15
 curl --fail "$LABBOOK_API_URL/rooms/b-312/slots?date=$LABBOOK_SLOT_DATE"
 export LABBOOK_SLOT_ID=идентификатор_свободного_слота
-curl -i -X POST "$LABBOOK_API_URL/rooms/b-312/slots/$LABBOOK_SLOT_ID/bookings"
+curl -i -b "$LABBOOK_COOKIE_JAR" -X POST "$LABBOOK_API_URL/rooms/b-312/slots/$LABBOOK_SLOT_ID/bookings"
 ```
 
 Для проверки гонки отправьте два таких POST одновременно с одним новым свободным ID. Один ответ будет `201`, второй — `409`. Время сервер берёт из записи слота в PostgreSQL.
@@ -107,7 +128,7 @@ curl -i -X POST "$LABBOOK_API_URL/rooms/b-312/slots/$LABBOOK_SLOT_ID/bookings"
 
 ```sh
 export LABBOOK_API_URL=http://127.0.0.1:8000
-curl -i "$LABBOOK_API_URL/rooms/b-312/bookings" \
+curl -i -b "$LABBOOK_COOKIE_JAR" "$LABBOOK_API_URL/rooms/b-312/bookings" \
   -H 'Content-Type: application/json' \
   -d '{"startsAt":"2030-12-16T10:00:00+05:00","endsAt":"2030-12-16T11:00:00+05:00"}'
 curl --fail "$LABBOOK_API_URL/rooms/b-312/schedule?date=2030-12-16"
@@ -120,10 +141,18 @@ curl --fail "$LABBOOK_API_URL/rooms/b-312/schedule?date=2030-12-16"
 ```sh
 request='{"startsAt":"2030-12-16T13:00:00+05:00","endsAt":"2030-12-16T14:00:00+05:00"}'
 for attempt in 1 2; do
-  curl -sS -o /dev/null -w '%{http_code}\n' "$LABBOOK_API_URL/rooms/b-312/bookings" \
+  curl -sS -o /dev/null -w '%{http_code}\n' -b "$LABBOOK_COOKIE_JAR" "$LABBOOK_API_URL/rooms/b-312/bookings" \
     -H 'Content-Type: application/json' -d "$request" &
 done
 wait
+```
+
+Завершите сессию и проверьте, что `GET /auth/me` возвращает `401` даже при повторной отправке прежней cookie.
+
+```sh
+curl -i -b "$LABBOOK_COOKIE_JAR" -X POST "$LABBOOK_API_URL/auth/logout"
+curl -i -b "$LABBOOK_COOKIE_JAR" "$LABBOOK_API_URL/auth/me"
+rm "$LABBOOK_COOKIE_JAR"
 ```
 
 ## Проверка

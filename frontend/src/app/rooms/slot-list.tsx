@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { bookSlot, type BookingFeedback } from "./book-slot";
 import { campusDate, campusInterval } from "./campus-time";
@@ -14,12 +15,13 @@ export interface ScheduleRow {
   title?: string;
 }
 
-const statusLabels = { available: "Свободно", occupied: "Занято", past: "Прошло" };
+const statusLabels = { available: "Свободно", occupied: "Занято", past: "Прошло", mine: "Моя бронь" };
 
-export function SlotList({ room, date, rows }: {
+export function SlotList({ room, date, rows, signedIn }: {
   room: { id: string; number: string; building: string };
   date: string;
   rows: ScheduleRow[];
+  signedIn: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<ScheduleRow | null>(null);
@@ -59,6 +61,7 @@ export function SlotList({ room, date, rows }: {
       <div className={styles.legend} aria-label="Статусы слотов">
         <span className={styles.badge} data-status="available">Свободно</span>
         <span className={styles.badge} data-status="occupied">Занято</span>
+        {rows.some((row) => row.status === "mine") && <span className={styles.badge} data-status="mine">Моя бронь</span>}
       </div>
       <ul className={styles.slotList}>
         {rows.map((row, index) => (
@@ -73,7 +76,9 @@ export function SlotList({ room, date, rows }: {
             <div className={styles.slotActions}>
               <span className={styles.badge} data-status={row.status}>{statusLabels[row.status]}</span>
               {row.slotId && row.status === "available" && (
-                <button type="button" className={styles.primary} onClick={() => choose(row)}>Выбрать слот</button>
+                signedIn
+                  ? <button type="button" className={styles.primary} onClick={() => choose(row)}>Выбрать слот</button>
+                  : <Link className={styles.secondary} href="/login">Войти для брони</Link>
               )}
             </div>
           </li>

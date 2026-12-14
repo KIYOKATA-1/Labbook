@@ -1,6 +1,8 @@
 import express from "express";
 import pg from "pg";
 import swaggerUi from "swagger-ui-express";
+import { createAuthRouter } from "./auth/auth-router.ts";
+import { Sessions } from "./auth/sessions.ts";
 import { openApi } from "./openapi.ts";
 import { CreateBooking } from "./rooms/application/create-booking.ts";
 import { GetRoomSchedule } from "./rooms/application/get-room-schedule.ts";
@@ -18,6 +20,7 @@ const pool = new pg.Pool({ connectionTimeoutMillis: 2000 });
 pool.on("error", (error) => {
   console.error("PostgreSQL connection error", error);
 });
+const sessions = new Sessions(pool);
 const listRooms = new ListRooms(new PostgresRoomRepository(pool));
 const getRoomSchedule = new GetRoomSchedule(new PostgresScheduleRepository(pool));
 const createBooking = new CreateBooking(new PostgresBookingRepository(pool));
@@ -26,7 +29,8 @@ app.get("/health", (_request, response) => {
   response.json({ status: "ok" });
 });
 
-app.use("/rooms", createRoomsRouter(listRooms, getRoomSchedule, createBooking, new PostgresSlotRepository(pool)));
+app.use("/auth", createAuthRouter(sessions));
+app.use("/rooms", createRoomsRouter(listRooms, getRoomSchedule, createBooking, new PostgresSlotRepository(pool), sessions));
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApi));
 
 app.listen(port, "127.0.0.1", () => {

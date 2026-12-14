@@ -5,6 +5,6 @@ export type CreateBookingResult =
   | { status: "not-found" | "conflict" | "invalid-time" };
 
 export interface BookingRepository {
-  createForSlot(roomId: string, slotId: string): Promise<CreateBookingResult>;
-  create(roomId: string, startsAt: Date, endsAt: Date): Promise<CreateBookingResult>;
+  createForSlot(roomId: string, slotId: string, userId: string): Promise<CreateBookingResult>;
+  create(roomId: string, startsAt: Date, endsAt: Date, userId: string): Promise<CreateBookingResult>;
 }

@@ -7,7 +7,7 @@ export class GetRoomSchedule {
     this.repository = repository;
   }
 
-  execute(roomId: string, date: string) {
-    return this.repository.listForDay(roomId, date);
+  execute(roomId: string, date: string, userId: string | null) {
+    return this.repository.listForDay(roomId, date, userId);
   }
 }

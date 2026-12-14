@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { fetchApi } from "./fetch-api";
+import { fetchWithSession } from "../auth/session";
 
 export type BookingFeedback = { status: "success" | "conflict" | "error"; message: string };
 
@@ -9,7 +9,7 @@ export async function bookSlot(roomId: string, slotId: string): Promise<BookingF
   const path = `/rooms/${encodeURIComponent(roomId)}`;
   let response: Response;
   try {
-    response = await fetchApi(`${path}/slots/${encodeURIComponent(slotId)}/bookings`, { method: "POST" });
+    response = await fetchWithSession(`${path}/slots/${encodeURIComponent(slotId)}/bookings`, { method: "POST" });
   } catch {
     return { status: "error", message: "Не удалось подтвердить бронь. Повторите попытку." };
   }
@@ -24,6 +24,8 @@ export async function bookSlot(roomId: string, slotId: string): Promise<BookingF
       return { status: "success", message: "Бронь подтверждена" };
     case 409:
       return { status: "conflict", message: "Этот слот уже занят" };
+    case 401:
+      return { status: "error", message: "Войдите, чтобы забронировать аудиторию" };
     case 400:
       return { status: "error", message: "Время этого слота уже наступило" };
     case 404:

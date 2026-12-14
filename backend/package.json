@@ -10,6 +10,7 @@
     "dev": "node --env-file-if-exists=.env src/index.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
+    "seed:users": "node --env-file-if-exists=.env db/seeds/users.ts",
     "start": "node --env-file-if-exists=.env dist/index.js"
   },
   "type": "module",
