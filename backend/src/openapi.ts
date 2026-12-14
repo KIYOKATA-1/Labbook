@@ -16,6 +16,36 @@ export const openApi = {
   info: { title: "LabBook API", version: "0.1.0" },
   servers: [{ url: "/" }],
   paths: {
+    "/auth/register": {
+      post: {
+        summary: "Создать аккаунт студента и открыть сессию",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["name", "email", "password"],
+                properties: {
+                  name: { type: "string", minLength: 1, maxLength: 100 },
+                  email: { type: "string", format: "email", maxLength: 254 },
+                  password: { type: "string", format: "password", minLength: 1, maxLength: 1024 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Аккаунт студента создан. Сессия действует восемь часов.",
+            headers: { "Set-Cookie": { schema: { type: "string" } } },
+            content: { "application/json": { schema: { $ref: "#/components/schemas/User" } } },
+          },
+          "400": { description: "Некорректное имя, email или пароль" },
+          "409": { description: "Аккаунт с таким email уже существует" },
+        },
+      },
+    },
     "/admin/rooms": {
       get: {
         summary: "Список аудиторий",

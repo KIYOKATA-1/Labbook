@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { Pool } from "pg";
-import { verifyPassword } from "./password.ts";
+import type { Pool, PoolClient } from "pg";
+import { hashPassword, verifyPassword } from "./password.ts";
 
 export interface User {
   id: string;
@@ -29,19 +29,52 @@ export class Sessions {
     );
     if (!(await verifyPassword(password, account?.passwordHash)) || !account) return null;
 
-    const token = randomBytes(32).toString("base64url");
     const { id, name, role, email: normalizedEmail } = account;
-    await this.pool.query(
+    return this.issueSession(this.pool, { id, name, email: normalizedEmail, role }, previousToken);
+  }
+
+  async register(name: string, email: string, password: string, previousToken: string | undefined) {
+    const passwordHash = await hashPassword(password);
+    const client = await this.pool.connect();
+    let discardClient = false;
+
+    try {
+      await client.query("BEGIN");
+      const { rows: [user] } = await client.query<User>(
+        `INSERT INTO users (name, email, password_hash, role)
+         VALUES ($1, $2, $3, 'student')
+         ON CONFLICT (email) DO NOTHING
+         RETURNING id, name, email, role`,
+        [name, email, passwordHash],
+      );
+      const session = user ? await this.issueSession(client, user, previousToken) : null;
+      await client.query("COMMIT");
+      return session;
+    } catch (error) {
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        discardClient = true;
+      }
+      throw error;
+    } finally {
+      client.release(discardClient);
+    }
+  }
+
+  private async issueSession(database: Pool | PoolClient, user: User, previousToken: string | undefined) {
+    const token = randomBytes(32).toString("base64url");
+    await database.query(
       `WITH removed AS (
          DELETE FROM sessions
          WHERE token_hash = $3 OR (user_id = $2 AND expires_at <= now())
        )
        INSERT INTO sessions (token_hash, user_id, expires_at)
        VALUES ($1, $2, now() + make_interval(secs => $4))`,
-      [tokenHash(token), id, previousToken ? tokenHash(previousToken) : null, sessionLifetimeSeconds],
+      [tokenHash(token), user.id, previousToken ? tokenHash(previousToken) : null, sessionLifetimeSeconds],
     );
 
-    return { token, user: { id, name, email: normalizedEmail, role } };
+    return { token, user };
   }
 
   async getUser(token: string | undefined): Promise<User | null> {
