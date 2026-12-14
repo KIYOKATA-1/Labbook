@@ -47,6 +47,10 @@ docker compose --env-file backend/.env exec -T postgres \
 
 docker compose --env-file backend/.env exec -T postgres \
   sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backend/db/migrations/006_cancel_bookings.sql
+
+docker compose --env-file backend/.env exec -T postgres \
+  sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   < backend/db/seeds/rooms.sql
 
 docker compose --env-file backend/.env exec -T postgres \
@@ -146,6 +150,22 @@ for attempt in 1 2; do
 done
 wait
 ```
+
+## Мои бронирования
+
+После входа откройте [«Мои бронирования»](http://localhost:3000/bookings). Будущую бронь можно отменить до начала. Она останется в истории, а слот снова станет доступен.
+
+Используйте сессионную cookie из раздела «Вход». Возьмите идентификатор будущей брони из ответа первого запроса.
+
+```sh
+curl --fail -b "$LABBOOK_COOKIE_JAR" "$LABBOOK_API_URL/bookings/me"
+export LABBOOK_BOOKING_ID=идентификатор_будущей_брони
+curl --fail -b "$LABBOOK_COOKIE_JAR" -X PATCH \
+  "$LABBOOK_API_URL/bookings/$LABBOOK_BOOKING_ID/cancel"
+curl --fail -b "$LABBOOK_COOKIE_JAR" "$LABBOOK_API_URL/bookings/me"
+```
+
+Отменённая бронь появится в `history` со статусом `cancelled`. Такой же повторный PATCH вернёт её текущий статус. Запрос от другого пользователя вернёт `404`, от гостя — `401`.
 
 Завершите сессию и проверьте, что `GET /auth/me` возвращает `401` даже при повторной отправке прежней cookie.
 

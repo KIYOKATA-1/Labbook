@@ -1,11 +1,15 @@
 import { randomUUID } from "node:crypto";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import type { BookingRepository, CreateBookingResult } from "../application/booking-repository.ts";
-import type { Booking } from "../domain/booking.ts";
+import type { CancelBookingResult, MyBookingsRepository } from "../application/my-bookings-repository.ts";
+import type { Booking, MyBooking } from "../domain/booking.ts";
+
+const bookingFields = `booking.id, booking.room_id AS "roomId", room.number AS "roomNumber",
+                       room.building, booking.starts_at AS "startsAt", booking.ends_at AS "endsAt"`;
 
 type Interval = Pick<Booking, "startsAt" | "endsAt">;
 
-export class PostgresBookingRepository implements BookingRepository {
+export class PostgresBookingRepository implements BookingRepository, MyBookingsRepository {
   private readonly pool: Pool;
 
   constructor(pool: Pool) {
@@ -18,6 +22,56 @@ export class PostgresBookingRepository implements BookingRepository {
 
   createForSlot(roomId: string, slotId: string, userId: string) {
     return this.createLocked(roomId, slotId, userId);
+  }
+
+  async listByUser(userId: string) {
+    const { rows } = await this.pool.query<MyBooking>(
+      `SELECT ${bookingFields},
+              CASE WHEN booking.cancelled_at IS NOT NULL THEN 'cancelled'
+                   WHEN booking.ends_at <= now() THEN 'completed'
+                   WHEN booking.starts_at <= now() THEN 'in_progress'
+                   ELSE 'active'
+              END AS status
+       FROM bookings AS booking JOIN rooms AS room ON room.id = booking.room_id
+       WHERE booking.user_id = $1
+       ORDER BY booking.starts_at, booking.id`,
+      [userId],
+    );
+
+    return rows;
+  }
+
+  async cancel(bookingId: string, userId: string): Promise<CancelBookingResult> {
+    const client = await this.pool.connect();
+    let committed = false;
+
+    try {
+      await client.query("BEGIN");
+      const { rows: [booking] } = await client.query<MyBooking>(
+        `SELECT ${bookingFields},
+                CASE WHEN booking.cancelled_at IS NULL THEN 'active' ELSE 'cancelled' END AS status
+         FROM bookings AS booking JOIN rooms AS room ON room.id = booking.room_id
+         WHERE booking.id = $1 AND booking.user_id = $2
+         FOR UPDATE OF booking`,
+        [bookingId, userId],
+      );
+
+      if (!booking) return { status: "not-found" };
+      if (booking.status === "cancelled") return { status: "cancelled", booking };
+
+      const result = await client.query(
+        `UPDATE bookings SET cancelled_at = clock_timestamp()
+         WHERE id = $1 AND starts_at > clock_timestamp()`,
+        [bookingId],
+      );
+      if (result.rowCount === 0) return { status: "started" };
+
+      await client.query("COMMIT");
+      committed = true;
+      return { status: "cancelled", booking: { ...booking, status: "cancelled" } };
+    } finally {
+      await this.releaseTransaction(client, committed);
+    }
   }
 
   private async createLocked(roomId: string, source: Interval | string, userId: string): Promise<CreateBookingResult> {
@@ -55,9 +109,9 @@ export class PostgresBookingRepository implements BookingRepository {
            WHERE room_id = $1 AND starts_at < $3 AND ends_at > $2
          ) AND NOT EXISTS (
            SELECT 1 FROM bookings
-           WHERE room_id = $1 AND starts_at < $3 AND ends_at > $2
+           WHERE cancelled_at IS NULL AND room_id = $1 AND starts_at < $3 AND ends_at > $2
          )
-         ON CONFLICT (slot_id) DO NOTHING
+         ON CONFLICT (slot_id) WHERE cancelled_at IS NULL DO NOTHING
          RETURNING id, room_id AS "roomId", starts_at AS "startsAt",
                    ends_at AS "endsAt", created_at AS "createdAt"`,
         [roomId, startsAt, endsAt, randomUUID(), slotId, userId],
@@ -71,17 +125,17 @@ export class PostgresBookingRepository implements BookingRepository {
       committed = true;
       return { status: "created", booking: rows[0] };
     } finally {
-      if (committed) {
-        client.release();
-      } else {
-        try {
-          await client.query("ROLLBACK");
-          client.release();
-        } catch (error) {
-          client.release(true);
-          throw error;
-        }
-      }
+      await this.releaseTransaction(client, committed);
     }
+  }
+
+  private async releaseTransaction(client: PoolClient, committed: boolean) {
+    try {
+      if (!committed) await client.query("ROLLBACK");
+    } catch (error) {
+      client.release(true);
+      throw error;
+    }
+    client.release();
   }
 }

@@ -11,7 +11,6 @@ export async function hashPassword(password: string) {
 }
 
 export async function verifyPassword(password: string, stored: string | undefined) {
-  // Perform the same derivation for an email that has no account.
   const [salt, expected] = (stored ?? `${"0".repeat(32)}:${"0".repeat(128)}`).split(":");
   const key = await deriveKey(password, salt, keyLength) as Buffer;
   const hash = Buffer.from(expected, "hex");

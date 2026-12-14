@@ -3,6 +3,49 @@ export const openApi = {
   info: { title: "LabBook API", version: "0.1.0" },
   servers: [{ url: "/" }],
   paths: {
+    "/bookings/me": {
+      get: {
+        summary: "Получить свои будущие, текущие и прошлые брони",
+        security: [{ sessionCookie: [] }],
+        responses: {
+          "200": {
+            description: "Список броней текущего пользователя",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["upcoming", "inProgress", "history"],
+                  properties: {
+                    upcoming: { type: "array", items: { $ref: "#/components/schemas/MyBooking" } },
+                    inProgress: { type: "array", items: { $ref: "#/components/schemas/MyBooking" } },
+                    history: { type: "array", items: { $ref: "#/components/schemas/MyBooking" } },
+                  },
+                },
+              },
+            },
+          },
+          "401": { description: "Требуется вход" },
+        },
+      },
+    },
+    "/bookings/{bookingId}/cancel": {
+      patch: {
+        summary: "Отменить свою бронь до начала",
+        security: [{ sessionCookie: [] }],
+        parameters: [
+          { name: "bookingId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        responses: {
+          "200": {
+            description: "Бронь отменена. Повторный запрос возвращает ту же запись со статусом cancelled.",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/MyBooking" } } },
+          },
+          "401": { description: "Требуется вход" },
+          "404": { description: "Бронь отсутствует или принадлежит другому пользователю" },
+          "409": { description: "Бронь уже началась" },
+        },
+      },
+    },
     "/auth/login": {
       post: {
         summary: "Войти и получить сессионную cookie",
@@ -205,6 +248,19 @@ export const openApi = {
       sessionCookie: { type: "apiKey", in: "cookie", name: "labbook_session" },
     },
     schemas: {
+      MyBooking: {
+        type: "object",
+        required: ["id", "roomId", "roomNumber", "building", "startsAt", "endsAt", "status"],
+        properties: {
+          id: { type: "string", format: "uuid" },
+          roomId: { type: "string" },
+          roomNumber: { type: "string", example: "Б-312" },
+          building: { type: "string", example: "Б" },
+          startsAt: { $ref: "#/components/schemas/BookingInstant" },
+          endsAt: { $ref: "#/components/schemas/BookingInstant" },
+          status: { type: "string", enum: ["active", "in_progress", "completed", "cancelled"] },
+        },
+      },
       User: {
         type: "object",
         required: ["id", "name", "email", "role"],

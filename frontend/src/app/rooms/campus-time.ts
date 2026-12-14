@@ -24,3 +24,7 @@ export function campusInterval(startsAt: string, endsAt: string) {
   const formatter = calendar.format(start) === calendar.format(end) ? clock : dateAndTime;
   return `${formatter.format(start)}–${formatter.format(end)}`;
 }
+
+export function campusBookingDate(startsAt: string) {
+  return calendar.format(new Date(startsAt));
+}

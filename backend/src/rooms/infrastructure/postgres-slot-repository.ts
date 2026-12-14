@@ -14,12 +14,12 @@ export class PostgresSlotRepository implements SlotRepository {
       `SELECT slot.id, slot.starts_at AS "startsAt", slot.ends_at AS "endsAt",
               CASE WHEN EXISTS (
                        SELECT 1 FROM bookings
-                       WHERE user_id = $3 AND room_id = slot.room_id
+                       WHERE cancelled_at IS NULL AND user_id = $3 AND room_id = slot.room_id
                          AND starts_at = slot.starts_at AND ends_at = slot.ends_at
                    ) THEN 'mine'
                    WHEN EXISTS (
                        SELECT 1 FROM bookings
-                       WHERE room_id = slot.room_id
+                       WHERE cancelled_at IS NULL AND room_id = slot.room_id
                          AND starts_at < slot.ends_at AND ends_at > slot.starts_at
                    ) OR EXISTS (
                        SELECT 1 FROM schedule_entries

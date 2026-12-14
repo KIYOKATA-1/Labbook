@@ -6,6 +6,8 @@ import { Sessions } from "./auth/sessions.ts";
 import { openApi } from "./openapi.ts";
 import { CreateBooking } from "./rooms/application/create-booking.ts";
 import { GetRoomSchedule } from "./rooms/application/get-room-schedule.ts";
+import { ListMyBookings } from "./rooms/application/list-my-bookings.ts";
+import { createBookingsRouter } from "./rooms/http/bookings-router.ts";
 import { ListRooms } from "./rooms/application/list-rooms.ts";
 import { createRoomsRouter } from "./rooms/http/rooms-router.ts";
 import { PostgresBookingRepository } from "./rooms/infrastructure/postgres-booking-repository.ts";
@@ -23,13 +25,15 @@ pool.on("error", (error) => {
 const sessions = new Sessions(pool);
 const listRooms = new ListRooms(new PostgresRoomRepository(pool));
 const getRoomSchedule = new GetRoomSchedule(new PostgresScheduleRepository(pool));
-const createBooking = new CreateBooking(new PostgresBookingRepository(pool));
+const bookings = new PostgresBookingRepository(pool);
+const createBooking = new CreateBooking(bookings);
 
 app.get("/health", (_request, response) => {
   response.json({ status: "ok" });
 });
 
 app.use("/auth", createAuthRouter(sessions));
+app.use("/bookings", createBookingsRouter(new ListMyBookings(bookings), bookings, sessions));
 app.use("/rooms", createRoomsRouter(listRooms, getRoomSchedule, createBooking, new PostgresSlotRepository(pool), sessions));
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApi));
 

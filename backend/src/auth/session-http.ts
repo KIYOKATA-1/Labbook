@@ -21,7 +21,7 @@ export function requireSession(sessions: Sessions): RequestHandler {
   return async (request, response, next) => {
     const user = await sessions.getUser(readSessionToken(request));
     if (!user) {
-      response.status(401).json({ message: "Войдите, чтобы забронировать аудиторию" });
+      response.status(401).json({ message: "Требуется вход" });
       return;
     }
 

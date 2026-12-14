@@ -19,7 +19,7 @@ export class PostgresScheduleRepository implements ScheduleRepository {
          SELECT id, room_id, title, starts_at, ends_at FROM schedule_entries
          UNION ALL
          SELECT id::text, room_id, CASE WHEN user_id = $3 THEN 'Моя бронь' ELSE 'Забронировано' END,
-                starts_at, ends_at FROM bookings
+                starts_at, ends_at FROM bookings WHERE cancelled_at IS NULL
        ) AS entry
          ON entry.room_id = room.id
          AND entry.starts_at < (($2::date + 1)::timestamp AT TIME ZONE 'Asia/Almaty')
