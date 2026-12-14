@@ -1,5 +1,5 @@
 import type { Request, RequestHandler } from "express";
-import type { Sessions } from "./sessions.ts";
+import type { Sessions, User } from "./sessions.ts";
 
 export const sessionCookie = "labbook_session";
 
@@ -17,11 +17,16 @@ export const sameOrigin: RequestHandler = (request, response, next) => {
   next();
 };
 
-export function requireSession(sessions: Sessions): RequestHandler {
+export function requireSession(sessions: Sessions, role?: User["role"]): RequestHandler {
   return async (request, response, next) => {
     const user = await sessions.getUser(readSessionToken(request));
     if (!user) {
       response.status(401).json({ message: "Требуется вход" });
+      return;
+    }
+
+    if (role && user.role !== role) {
+      response.status(403).json({ message: "Доступ запрещён" });
       return;
     }
 

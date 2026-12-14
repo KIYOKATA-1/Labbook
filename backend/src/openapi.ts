@@ -1,8 +1,110 @@
+const adminSecurity = [{ sessionCookie: [] }];
+const adminErrors = {
+  "401": { description: "Требуется вход" },
+  "403": { description: "Требуется роль администратора" },
+};
+const campusDateParameter = {
+  name: "date",
+  in: "query",
+  required: true,
+  description: "Дата в часовом поясе Asia/Almaty",
+  schema: { type: "string", format: "date" },
+};
+
 export const openApi = {
   openapi: "3.0.3",
   info: { title: "LabBook API", version: "0.1.0" },
   servers: [{ url: "/" }],
   paths: {
+    "/admin/rooms": {
+      get: {
+        summary: "Список аудиторий",
+        security: adminSecurity,
+        responses: {
+          "200": {
+            description: "Аудитории кампуса",
+            content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/Room" } } } },
+          },
+          ...adminErrors,
+        },
+      },
+      post: {
+        summary: "Добавить аудиторию",
+        security: adminSecurity,
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: {
+            type: "object",
+            required: ["number", "building", "capacity"],
+            properties: {
+              number: { type: "string", example: "Б-215" },
+              building: { type: "string", example: "Б" },
+              capacity: { type: "integer", minimum: 1, example: 20 },
+            },
+          } } },
+        },
+        responses: {
+          "201": { description: "Аудитория добавлена" },
+          "400": { description: "Некорректный номер, корпус или вместимость" },
+          "409": { description: "Номер уже существует в этом корпусе" },
+          ...adminErrors,
+        },
+      },
+    },
+    "/admin/slots": {
+      get: {
+        summary: "Слоты кампуса на дату",
+        security: adminSecurity,
+        parameters: [campusDateParameter],
+        responses: {
+          "200": {
+            description: "Слоты с номером аудитории, корпусом и статусом",
+            content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/CampusSlot" } } } },
+          },
+          "400": { description: "Некорректная дата" },
+          ...adminErrors,
+        },
+      },
+      post: {
+        summary: "Добавить слот в расписание",
+        security: adminSecurity,
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: {
+            type: "object",
+            required: ["roomId", "date", "start", "end"],
+            properties: {
+              roomId: { type: "string" },
+              date: { type: "string", format: "date" },
+              start: { type: "string", example: "10:00", description: "Начало в HH:mm по Asia/Almaty" },
+              end: { type: "string", example: "11:00", description: "Окончание в HH:mm в тот же день" },
+            },
+          } } },
+        },
+        responses: {
+          "201": { description: "Слот добавлен" },
+          "400": { description: "Некорректный или прошедший интервал" },
+          "404": { description: "Аудитория не найдена" },
+          "409": { description: "Пересечение со слотом или занятием" },
+          ...adminErrors,
+        },
+      },
+    },
+    "/admin/bookings": {
+      get: {
+        summary: "Бронирования кампуса на дату",
+        security: adminSecurity,
+        parameters: [campusDateParameter],
+        responses: {
+          "200": {
+            description: "Брони всех пользователей, включая отменённые",
+            content: { "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/CampusBooking" } } } },
+          },
+          "400": { description: "Некорректная дата" },
+          ...adminErrors,
+        },
+      },
+    },
     "/bookings/me": {
       get: {
         summary: "Получить свои будущие, текущие и прошлые брони",
@@ -248,6 +350,20 @@ export const openApi = {
       sessionCookie: { type: "apiKey", in: "cookie", name: "labbook_session" },
     },
     schemas: {
+      CampusSlot: {
+        allOf: [
+          { $ref: "#/components/schemas/RoomSlot" },
+          { type: "object", required: ["roomId", "roomNumber", "building"], properties: {
+            roomId: { type: "string" }, roomNumber: { type: "string" }, building: { type: "string" },
+          } },
+        ],
+      },
+      CampusBooking: {
+        allOf: [
+          { $ref: "#/components/schemas/MyBooking" },
+          { type: "object", required: ["userName"], properties: { userName: { type: "string", nullable: true } } },
+        ],
+      },
       MyBooking: {
         type: "object",
         required: ["id", "roomId", "roomNumber", "building", "startsAt", "endsAt", "status"],

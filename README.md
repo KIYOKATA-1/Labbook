@@ -175,6 +175,28 @@ curl -i -b "$LABBOOK_COOKIE_JAR" "$LABBOOK_API_URL/auth/me"
 rm "$LABBOOK_COOKIE_JAR"
 ```
 
+## Кабинет администратора
+
+Войдите как `admin@labbook.local` и откройте [кабинет администратора](http://localhost:3000/admin). Во вкладке «Аудитории» можно добавить аудиторию, во вкладке «Слоты» — добавить интервал в пределах выбранного дня. Во вкладке «Бронирования» отображаются брони всех пользователей на выбранную дату, включая отменённые. Дата и время задаются в `Asia/Almaty`.
+
+Для проверки API войдите по инструкции из раздела «Вход», используя `admin@labbook.local` и `SEED_ADMIN_PASSWORD`. Укажите порт работающего API в `LABBOOK_API_URL`. Пример добавляет аудиторию, затем создаёт для неё слот на будущую дату.
+
+```sh
+curl --fail-with-body -b "$LABBOOK_COOKIE_JAR" "$LABBOOK_API_URL/admin/rooms" \
+  -H 'Content-Type: application/json' \
+  -d '{"number":"Б-215","building":"Б","capacity":20}'
+
+export LABBOOK_ROOM_ID=идентификатор_из_ответа
+export LABBOOK_ADMIN_DATE=2030-12-16
+node -e 'process.stdout.write(JSON.stringify({roomId:process.env.LABBOOK_ROOM_ID,date:process.env.LABBOOK_ADMIN_DATE,start:"10:00",end:"11:00"}))' \
+  | curl --fail-with-body -b "$LABBOOK_COOKIE_JAR" "$LABBOOK_API_URL/admin/slots" \
+    -H 'Content-Type: application/json' --data-binary @-
+
+curl --fail -b "$LABBOOK_COOKIE_JAR" "$LABBOOK_API_URL/admin/bookings?date=$LABBOOK_ADMIN_DATE"
+```
+
+Войдите студентом, откройте новую аудиторию в каталоге, выберите ту же дату и подтвердите бронь. После входа администратором эта бронь появится в списке с именем студента. Для студенческой cookie каждый запрос к `/admin/*` возвращает `403`, для гостя — `401`.
+
 ## Проверка
 
 ```sh

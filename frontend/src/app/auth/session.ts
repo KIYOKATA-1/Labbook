@@ -14,7 +14,7 @@ export async function fetchWithSession(path: string, options?: RequestInit) {
   return fetchApi(path, { ...options, headers });
 }
 
-export const getCurrentUser = cache(async (): Promise<{ name: string } | null> => {
+export const getCurrentUser = cache(async (): Promise<{ name: string; role: "student" | "admin" } | null> => {
   if (!(await cookies()).has(sessionCookie)) return null;
 
   try {
@@ -22,8 +22,9 @@ export const getCurrentUser = cache(async (): Promise<{ name: string } | null> =
     if (!response.ok) return null;
 
     const user: unknown = await response.json();
-    return user !== null && typeof user === "object" && "name" in user && typeof user.name === "string"
-      ? { name: user.name }
+    return user !== null && typeof user === "object" && "name" in user && typeof user.name === "string" &&
+      "role" in user && (user.role === "student" || user.role === "admin")
+      ? { name: user.name, role: user.role }
       : null;
   } catch {
     return null;

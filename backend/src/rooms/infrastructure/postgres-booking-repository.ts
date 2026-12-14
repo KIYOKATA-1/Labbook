@@ -1,9 +1,16 @@
 import { randomUUID } from "node:crypto";
-import type { Pool, PoolClient } from "pg";
+import type { Pool } from "pg";
 import type { BookingRepository, CreateBookingResult } from "../application/booking-repository.ts";
 import type { CancelBookingResult, MyBookingsRepository } from "../application/my-bookings-repository.ts";
 import type { Booking, MyBooking } from "../domain/booking.ts";
 
+import type { CampusBooking } from "../../admin/application/admin-repositories.ts";
+import { beginRoomTransaction, releaseTransaction } from "./room-transaction.ts";
+
+const bookingStatus = `CASE WHEN booking.cancelled_at IS NOT NULL THEN 'cancelled'
+                            WHEN booking.ends_at <= now() THEN 'completed'
+                            WHEN booking.starts_at <= now() THEN 'in_progress'
+                            ELSE 'active' END`;
 const bookingFields = `booking.id, booking.room_id AS "roomId", room.number AS "roomNumber",
                        room.building, booking.starts_at AS "startsAt", booking.ends_at AS "endsAt"`;
 
@@ -27,15 +34,26 @@ export class PostgresBookingRepository implements BookingRepository, MyBookingsR
   async listByUser(userId: string) {
     const { rows } = await this.pool.query<MyBooking>(
       `SELECT ${bookingFields},
-              CASE WHEN booking.cancelled_at IS NOT NULL THEN 'cancelled'
-                   WHEN booking.ends_at <= now() THEN 'completed'
-                   WHEN booking.starts_at <= now() THEN 'in_progress'
-                   ELSE 'active'
-              END AS status
+              ${bookingStatus} AS status
        FROM bookings AS booking JOIN rooms AS room ON room.id = booking.room_id
        WHERE booking.user_id = $1
        ORDER BY booking.starts_at, booking.id`,
       [userId],
+    );
+
+    return rows;
+  }
+
+  async listCampusDay(date: string) {
+    const { rows } = await this.pool.query<CampusBooking>(
+      `SELECT ${bookingFields}, users.name AS "userName", ${bookingStatus} AS status
+       FROM bookings AS booking
+       JOIN rooms AS room ON room.id = booking.room_id
+       LEFT JOIN users ON users.id = booking.user_id
+       WHERE booking.starts_at < (($1::date + 1)::timestamp AT TIME ZONE 'Asia/Almaty')
+         AND booking.ends_at > ($1::date::timestamp AT TIME ZONE 'Asia/Almaty')
+       ORDER BY booking.starts_at, booking.id`,
+      [date],
     );
 
     return rows;
@@ -70,7 +88,7 @@ export class PostgresBookingRepository implements BookingRepository, MyBookingsR
       committed = true;
       return { status: "cancelled", booking: { ...booking, status: "cancelled" } };
     } finally {
-      await this.releaseTransaction(client, committed);
+      await releaseTransaction(client, committed);
     }
   }
 
@@ -79,10 +97,8 @@ export class PostgresBookingRepository implements BookingRepository, MyBookingsR
     let committed = false;
 
     try {
-      await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
-
-      const room = await client.query("SELECT id FROM rooms WHERE id = $1 FOR UPDATE", [roomId]);
-      if (room.rowCount === 0) return { status: "not-found" };
+      const room = await beginRoomTransaction(client, roomId);
+      if (!room) return { status: "not-found" };
       let interval;
       let slotId = null;
       if (typeof source === "string") {
@@ -125,17 +141,7 @@ export class PostgresBookingRepository implements BookingRepository, MyBookingsR
       committed = true;
       return { status: "created", booking: rows[0] };
     } finally {
-      await this.releaseTransaction(client, committed);
+      await releaseTransaction(client, committed);
     }
-  }
-
-  private async releaseTransaction(client: PoolClient, committed: boolean) {
-    try {
-      if (!committed) await client.query("ROLLBACK");
-    } catch (error) {
-      client.release(true);
-      throw error;
-    }
-    client.release();
   }
 }
