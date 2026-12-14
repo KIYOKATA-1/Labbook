@@ -1,11 +1,13 @@
+"use client";
+
 import Link from "next/link";
-import { getCurrentUser } from "./auth/session";
+import { useSession } from "./auth/use-session";
 import { LogoutForm } from "./auth/logout-form";
 import { SiteHeader } from "./site-header";
 import styles from "./rooms/rooms.module.scss";
 
-export async function AccountHeader({ current }: { current: "rooms" | "bookings" | "admin" }) {
-  const user = await getCurrentUser();
+export function AccountHeader({ current }: { current: "rooms" | "bookings" | "admin" }) {
+  const { user, status, refreshSession } = useSession();
 
   return (
     <SiteHeader>
@@ -19,7 +21,17 @@ export async function AccountHeader({ current }: { current: "rooms" | "bookings"
         )}
       </nav>
       <div className={styles.account}>
-        {user ? <><span>{user.name}</span><LogoutForm /></> : <Link href="/login" className={styles.navLink}>Войти</Link>}
+        {status === "authenticated" && <><span>{user.name}</span><LogoutForm /></>}
+        {status === "unauthenticated" && <Link href="/login" className={styles.navLink}>Войти</Link>}
+        {status === "loading" && <span role="status">Проверяем сессию…</span>}
+        {status === "error" && (
+          <>
+            <span role="alert">Не удалось загрузить сессию</span>
+            <button className={styles.secondary} type="button" onClick={() => void refreshSession()}>
+              Повторить
+            </button>
+          </>
+        )}
       </div>
     </SiteHeader>
   );

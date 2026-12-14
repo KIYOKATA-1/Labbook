@@ -51,6 +51,18 @@ docker compose --env-file backend/.env exec -T postgres \
 
 docker compose --env-file backend/.env exec -T postgres \
   sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backend/db/migrations/007_room_numbers_and_booking_subjects.sql
+
+docker compose --env-file backend/.env exec -T postgres \
+  sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backend/db/migrations/008_registration_email.sql
+
+docker compose --env-file backend/.env exec -T postgres \
+  sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backend/db/migrations/009_remove_registration_email.sql
+
+docker compose --env-file backend/.env exec -T postgres \
+  sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   < backend/db/seeds/rooms.sql
 
 docker compose --env-file backend/.env exec -T postgres \
@@ -62,7 +74,7 @@ docker compose --env-file backend/.env exec -T postgres \
   < backend/db/seeds/slots.sql
 ```
 
-Повторный seed пропускает существующие аудитории по паре «корпус и номер» и сохраняет их текущую вместимость.
+Повторный seed пропускает существующие аудитории по номеру. Миграция 007 останавливается, если после обрезки пробелов найдены повторяющиеся номера.
 
 ## Запуск
 
@@ -80,7 +92,7 @@ pnpm --dir frontend dev
 
 ## Расписание
 
-На [странице «Аудитории»](http://localhost:3000/rooms) выберите корпус и аудиторию. По умолчанию используется текущая дата в часовом поясе `Asia/Almaty`. Выберите дату и нажмите **Показать**, чтобы сохранить её в адресе страницы.
+На [странице «Аудитории»](http://localhost:3000/rooms) выберите аудиторию. По умолчанию используется текущая дата в часовом поясе `Asia/Almaty`. Выберите дату и нажмите **Показать**, чтобы сохранить её в адресе страницы.
 
 Seed слотов добавляет готовые интервалы для А-204 и Б-312 на ближайшие 14 календарных дней, включая текущий день. Повторный запуск добавляет только недостающие интервалы. Чтобы увидеть свободные слоты после окончания текущего дня, выберите завтрашнюю дату.
 
@@ -99,9 +111,9 @@ API_BASE_URL=http://127.0.0.1:8001 pnpm --dir frontend dev --port 3001
 
 Главная страница проверяет сессию на сервере. При действующей сессии открывается каталог, в остальных случаях — экран входа. Каталог `/rooms` доступен гостям по прямой ссылке.
 
-Создайте аккаунт на [странице регистрации](http://localhost:3000/register) или [проверочном порту 3001](http://localhost:3001/register). Подтверждение пароля проверяется при отправке формы. После регистрации открывается каталог с действующей сессией.
+На [странице регистрации](http://localhost:3000/register) введите имя, email, пароль и подтверждение пароля. После регистрации откроется каталог с новой сессией.
 
-Для проверки API отправьте `POST /auth/register` с полями `name`, `email` и `password`. Express назначает роль `student`, возвращает `201` и устанавливает сессионную cookie. Повтор того же email с другим регистром возвращает `409`.
+`POST /auth/register` принимает `name`, `email`, `password` и `passwordConfirmation`. Повторный email возвращает `409`. Клиентский `useSession()` загружает состояние через `GET /api/session`, который передаёт сессионную cookie в Express `GET /auth/me`.
 
 Задайте локальные пароли `SEED_STUDENT_PASSWORD` и `SEED_ADMIN_PASSWORD` в `backend/.env`, затем выполните `pnpm --dir backend seed:users`. Seed создаёт аккаунты `student@labbook.local` (Анна Смирнова) и `admin@labbook.local` (Павел Орлов). Повторный запуск сохраняет существующие пароли.
 
@@ -120,7 +132,7 @@ curl --fail -b "$LABBOOK_COOKIE_JAR" "$LABBOOK_API_URL/auth/me"
 
 ## Бронирование
 
-Войдите, нажмите **Выбрать слот**, проверьте аудиторию и время кампуса в диалоге и нажмите **Подтвердить бронь**. Владелец видит «Моя бронь», остальные видят «Занято». Старые брони без владельца отображаются как «Занято».
+Войдите, нажмите **Выбрать слот**, проверьте аудиторию и время кампуса в диалоге, укажите название предмета и нажмите **Подтвердить бронь**. Владелец видит «Моя бронь», остальные видят «Занято». Старые брони без владельца отображаются как «Занято».
 
 Запросите слоты на дату из периода seed и подставьте идентификатор слота со статусом `available`.
 
@@ -129,7 +141,8 @@ export LABBOOK_API_URL=http://127.0.0.1:8000
 export LABBOOK_SLOT_DATE=2026-12-15
 curl --fail "$LABBOOK_API_URL/rooms/b-312/slots?date=$LABBOOK_SLOT_DATE"
 export LABBOOK_SLOT_ID=идентификатор_свободного_слота
-curl -i -b "$LABBOOK_COOKIE_JAR" -X POST "$LABBOOK_API_URL/rooms/b-312/slots/$LABBOOK_SLOT_ID/bookings"
+curl -i -b "$LABBOOK_COOKIE_JAR" "$LABBOOK_API_URL/rooms/b-312/slots/$LABBOOK_SLOT_ID/bookings" \
+  -H 'Content-Type: application/json' -d '{"subjectName":"Базы данных"}'
 ```
 
 Для проверки гонки отправьте два таких POST одновременно с одним новым свободным ID. Один ответ будет `201`, второй — `409`. Время сервер берёт из записи слота в PostgreSQL.
@@ -140,7 +153,7 @@ curl -i -b "$LABBOOK_COOKIE_JAR" -X POST "$LABBOOK_API_URL/rooms/b-312/slots/$LA
 export LABBOOK_API_URL=http://127.0.0.1:8000
 curl -i -b "$LABBOOK_COOKIE_JAR" "$LABBOOK_API_URL/rooms/b-312/bookings" \
   -H 'Content-Type: application/json' \
-  -d '{"startsAt":"2030-12-16T10:00:00+05:00","endsAt":"2030-12-16T11:00:00+05:00"}'
+  -d '{"startsAt":"2030-12-16T10:00:00+05:00","endsAt":"2030-12-16T11:00:00+05:00","subjectName":"Базы данных"}'
 curl --fail "$LABBOOK_API_URL/rooms/b-312/schedule?date=2030-12-16"
 ```
 
@@ -149,7 +162,7 @@ curl --fail "$LABBOOK_API_URL/rooms/b-312/schedule?date=2030-12-16"
 Для проверки одновременных запросов выберите свободный интервал, например 13:00–14:00. Ожидаются один `201` и один `409`.
 
 ```sh
-request='{"startsAt":"2030-12-16T13:00:00+05:00","endsAt":"2030-12-16T14:00:00+05:00"}'
+request='{"startsAt":"2030-12-16T13:00:00+05:00","endsAt":"2030-12-16T14:00:00+05:00","subjectName":"Базы данных"}'
 for attempt in 1 2; do
   curl -sS -o /dev/null -w '%{http_code}\n' -b "$LABBOOK_COOKIE_JAR" "$LABBOOK_API_URL/rooms/b-312/bookings" \
     -H 'Content-Type: application/json' -d "$request" &
@@ -183,6 +196,8 @@ rm "$LABBOOK_COOKIE_JAR"
 
 ## Кабинет администратора
 
+Чтобы создать только одного администратора, задайте `RESET_ADMIN_NAME`, `RESET_ADMIN_EMAIL` и `RESET_ADMIN_PASSWORD` в локальном `backend/.env` и выполните `pnpm --dir backend seed:admin`. Команда добавляет аккаунт с новым email без очистки базы и запуска остальных seed-команд.
+
 Войдите как `admin@labbook.local` и откройте [кабинет администратора](http://localhost:3000/admin). Во вкладке «Аудитории» можно добавить аудиторию, во вкладке «Слоты» — добавить интервал в пределах выбранного дня. Во вкладке «Бронирования» отображаются брони всех пользователей на выбранную дату, включая отменённые. Дата и время задаются в `Asia/Almaty`.
 
 Для проверки API войдите по инструкции из раздела «Вход», используя `admin@labbook.local` и `SEED_ADMIN_PASSWORD`. Укажите порт работающего API в `LABBOOK_API_URL`. Пример добавляет аудиторию, затем создаёт для неё слот на будущую дату.
@@ -190,7 +205,7 @@ rm "$LABBOOK_COOKIE_JAR"
 ```sh
 curl --fail-with-body -b "$LABBOOK_COOKIE_JAR" "$LABBOOK_API_URL/admin/rooms" \
   -H 'Content-Type: application/json' \
-  -d '{"number":"Б-215","building":"Б","capacity":20}'
+  -d '{"number":"700"}'
 
 export LABBOOK_ROOM_ID=идентификатор_из_ответа
 export LABBOOK_ADMIN_DATE=2030-12-16
@@ -219,27 +234,3 @@ curl --fail 'http://127.0.0.1:8000/rooms/a-204/schedule?date=2026-12-14'
 Для запуска production-сборок выполните после сборки `pnpm --dir backend start` и `pnpm --dir frontend start` в отдельных терминалах.
 
 В Swagger UI раскройте `GET /rooms`, нажмите **Try it out**, затем **Execute**. Ожидаемый результат — HTTP 200 и JSON с двумя аудиториями.
-
-Чтобы проверить обновление каталога из базы, откройте консоль PostgreSQL.
-
-```sh
-docker compose --env-file backend/.env exec postgres \
-  sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
-```
-
-```sql
-UPDATE rooms SET capacity = 28 WHERE id = 'a-204';
-```
-
-Обновите каталог и проверьте, что у А-204 указано 28 мест. Затем верните 24 места и выйдите из `psql` командой `\q`.
-
-```sql
-UPDATE rooms SET capacity = 24 WHERE id = 'a-204';
-```
-
-Перезапустите контейнер и после перехода PostgreSQL в состояние `healthy` проверьте обе аудитории в каталоге.
-
-```sh
-docker compose --env-file backend/.env restart postgres
-docker compose --env-file backend/.env ps
-```

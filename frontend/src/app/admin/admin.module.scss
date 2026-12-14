@@ -42,7 +42,7 @@
   list-style: none;
 }
 
-.row, .columnLabels {
+.row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
   align-items: center;
@@ -50,7 +50,7 @@
   padding: .65rem .8rem;
 }
 
-.roomRow, .columnLabels { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 2fr); }
+.roomRow { grid-template-columns: minmax(0, 1fr); }
 
 .row {
   border: 1px solid #b8cdef22;
@@ -64,7 +64,6 @@
 
 .roomRow strong { display: flex; align-items: center; gap: .55rem; }
 .rowIcon { display: inline-flex; align-items: center; color: #b9d6f7; }
-.columnLabels { color: #abc2e0; font-size: .7rem; font-weight: 700; text-transform: uppercase; }
 .identity { display: grid; gap: .2rem; }
 .status { justify-self: start; }
 .status[data-status="cancelled"] { color: #ffc1bc; }
@@ -96,9 +95,7 @@
   .tabs a { font-size: .75rem; }
   .panelHeader, .controls { display: grid; justify-content: stretch; }
   .addAction > button { width: 100%; }
-  .columnLabels { display: none; }
   .row { grid-template-columns: minmax(0, 1fr) auto; row-gap: .4rem; }
   .row > :nth-child(2) { grid-row: 2; }
   .row > :nth-child(3) { grid-column: 2; grid-row: 1; }
-  .roomRow > :nth-child(3) { grid-row: 2; }
 }

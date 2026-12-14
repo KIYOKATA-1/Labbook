@@ -5,16 +5,20 @@ import { fetchWithSession } from "../auth/session";
 
 export type BookingFeedback = { status: "success" | "conflict" | "error"; message: string };
 
-export async function bookSlot(roomId: string, slotId: string): Promise<BookingFeedback> {
+export async function bookSlot(roomId: string, slotId: string, subjectName: string): Promise<BookingFeedback> {
   const path = `/rooms/${encodeURIComponent(roomId)}`;
   let response: Response;
   try {
-    response = await fetchWithSession(`${path}/slots/${encodeURIComponent(slotId)}/bookings`, { method: "POST" });
+    response = await fetchWithSession(`${path}/slots/${encodeURIComponent(slotId)}/bookings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subjectName }),
+    });
   } catch {
     return { status: "error", message: "Не удалось подтвердить бронь. Повторите попытку." };
   }
 
-  if ([201, 400, 404, 409].includes(response.status)) {
+  if ([201, 404, 409].includes(response.status)) {
     revalidatePath("/rooms");
     revalidatePath(path);
   }
@@ -26,8 +30,12 @@ export async function bookSlot(roomId: string, slotId: string): Promise<BookingF
       return { status: "conflict", message: "Этот слот уже занят" };
     case 401:
       return { status: "error", message: "Войдите, чтобы забронировать аудиторию" };
-    case 400:
-      return { status: "error", message: "Время этого слота уже наступило" };
+    case 400: {
+      const error: unknown = await response.json().catch(() => null);
+      const message = error && typeof error === "object" && "message" in error && typeof error.message === "string"
+        ? error.message : "Проверьте название предмета";
+      return { status: "error", message };
+    }
     case 404:
       return { status: "error", message: "Слот больше недоступен" };
     default:

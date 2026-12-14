@@ -13,7 +13,6 @@ import styles from "./admin.module.scss";
 export const metadata: Metadata = { title: "Кабинет администратора" };
 
 const tabs = { rooms: "Аудитории", slots: "Слоты", bookings: "Бронирования" };
-const plural = new Intl.PluralRules("ru");
 const statusLabels = {
   available: "Свободно", occupied: "Занято", past: "Прошло",
   active: "Подтверждена", in_progress: "Идёт сейчас", completed: "Завершено", cancelled: "Отменена",
@@ -27,11 +26,6 @@ function LoadError() {
       <RetryButton />
     </div>
   );
-}
-
-function places(capacity: number) {
-  const form = plural.select(capacity);
-  return `${capacity} ${form === "one" ? "место" : form === "few" ? "места" : "мест"}`;
 }
 
 function DatedListControl({ tab, date }: { tab: "slots" | "bookings"; date: string }) {
@@ -57,13 +51,10 @@ async function RoomsPanel({ date }: { date: string }) {
       </div>
       {rooms === null ? <LoadError /> : rooms.length === 0 ? <p className={shared.muted}>Аудиторий пока нет</p> : (
         <>
-          <div className={styles.columnLabels} aria-hidden="true"><span>Номер</span><span>Корпус</span><span>Вместимость</span></div>
           <ul className={styles.rows}>
             {rooms.map((room) => (
               <li key={room.id} className={`${styles.row} ${styles.roomRow}`}>
-                <strong><span className={styles.rowIcon} aria-hidden="true"><span className={shared.monitor} /></span>{room.number}</strong>
-                <span>Корпус {room.building}</span>
-                <span>{places(room.capacity)}</span>
+                <strong><span className={styles.rowIcon} aria-hidden="true"><span className={shared.monitor} /></span>Аудитория {room.number}</strong>
               </li>
             ))}
           </ul>
@@ -98,8 +89,8 @@ async function DatedPanel({ tab, date }: { tab: "slots" | "bookings"; date: stri
           {rows.map((row) => (
             <li key={row.id} className={styles.row}>
               <div className={styles.identity}>
-                <strong>{row.roomNumber} · Корпус {row.building}</strong>
-                {"userName" in row && <span>{row.userName ?? "Без владельца"}</span>}
+                <strong>Аудитория {row.roomNumber}</strong>
+                {"userName" in row && <><span>{row.subjectName}</span><span>{row.userName ?? "Без владельца"}</span></>}
               </div>
               <span>{campusDate(campusBookingDate(row.startsAt), { day: "numeric", month: "long" })} · {campusInterval(row.startsAt, row.endsAt)}</span>
               <span data-status={row.status === "active" ? "mine" : row.status} className={`${shared.badge} ${styles.status}`}>{statusLabels[row.status]}</span>

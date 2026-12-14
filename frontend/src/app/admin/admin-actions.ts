@@ -7,7 +7,7 @@ export async function createAdminRecord(kind: "rooms" | "slots", form: FormData)
   if (kind !== "rooms" && kind !== "slots") return { success: false, message: "Неизвестный раздел" };
 
   const body = kind === "rooms"
-    ? { number: form.get("number"), building: form.get("building"), capacity: Number(form.get("capacity")) }
+    ? { number: form.get("number") }
     : { roomId: form.get("roomId"), date: form.get("date"), start: form.get("start"), end: form.get("end") };
 
   try {

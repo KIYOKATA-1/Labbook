@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc",
     "seed:users": "node --env-file-if-exists=.env db/seeds/users.ts",
+    "seed:admin": "node --env-file-if-exists=.env db/seeds/admin.ts",
     "start": "node --env-file-if-exists=.env dist/index.js"
   },
   "type": "module",

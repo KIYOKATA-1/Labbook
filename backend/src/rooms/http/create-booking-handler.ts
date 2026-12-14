@@ -12,6 +12,9 @@ function sendBookingResult(
     case "created":
       response.status(201).json(result.booking);
       break;
+    case "invalid-subject":
+      response.status(400).json({ message: "Укажите название предмета длиной до 120 символов" });
+      break;
     case "invalid-time":
       response.status(400).json({ message: "Укажите корректный интервал в будущем" });
       break;
@@ -27,7 +30,7 @@ function sendBookingResult(
 export function createBookingHandler(createBooking: CreateBooking) {
   return async (request: Request<{ roomId: string }>, response: Response) => {
     const result = await createBooking.execute(
-      request.params.roomId, request.body?.startsAt, request.body?.endsAt, response.locals.userId,
+      request.params.roomId, request.body?.startsAt, request.body?.endsAt, response.locals.userId, request.body?.subjectName,
     );
     sendBookingResult(response, result, "Этот интервал уже занят");
   };
@@ -41,7 +44,7 @@ export function createSlotBookingHandler(createBooking: CreateBooking) {
       return;
     }
 
-    const result = await createBooking.forSlot(roomId, slotId, response.locals.userId);
+    const result = await createBooking.forSlot(roomId, slotId, response.locals.userId, request.body?.subjectName);
     sendBookingResult(response, result, "Этот слот уже занят", "Аудитория или слот не найдены");
   };
 }

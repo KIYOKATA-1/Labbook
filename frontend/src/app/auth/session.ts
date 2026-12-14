@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { fetchApi } from "../rooms/fetch-api";
+import { isSessionUser, type SessionState } from "./session-state";
 
 export const sessionCookie = "labbook_session";
 
@@ -14,19 +15,24 @@ export async function fetchWithSession(path: string, options?: RequestInit) {
   return fetchApi(path, { ...options, headers });
 }
 
-export const getCurrentUser = cache(async (): Promise<{ name: string; role: "student" | "admin" } | null> => {
-  if (!(await cookies()).has(sessionCookie)) return null;
-
+export async function loadSession(): Promise<SessionState> {
   try {
     const response = await fetchWithSession("/auth/me");
-    if (!response.ok) return null;
-
-    const user: unknown = await response.json();
-    return user !== null && typeof user === "object" && "name" in user && typeof user.name === "string" &&
-      "role" in user && (user.role === "student" || user.role === "admin")
-      ? { name: user.name, role: user.role }
-      : null;
+    if (response.status === 401) return { status: "unauthenticated", user: null };
+    if (response.ok) {
+      const user: unknown = await response.json();
+      if (isSessionUser(user)) return { status: "authenticated", user };
+    }
   } catch {
-    return null;
+    // Transport failures use the same state as an unexpected API response.
   }
+
+  return { status: "error", user: null };
+}
+
+export const getInitialSession = cache(async (): Promise<SessionState> => {
+  if (!(await cookies()).has(sessionCookie)) return { status: "unauthenticated", user: null };
+  return loadSession();
 });
+
+export const getCurrentUser = cache(async () => (await getInitialSession()).user);

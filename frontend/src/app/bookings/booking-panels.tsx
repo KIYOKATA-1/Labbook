@@ -33,8 +33,8 @@ function BookingCard({ booking, onCancel }: { booking: MyBooking; onCancel: (boo
       <div className={styles.cardHeader}>
         <span className={shared.roomIcon} aria-hidden="true"><span className={shared.monitor} /></span>
         <div className={styles.roomName}>
-          <strong>{booking.roomNumber}</strong>
-          <span>Корпус {booking.building}</span>
+          <strong>Аудитория {booking.roomNumber}</strong>
+          <span>{booking.subjectName}</span>
         </div>
         <span className={`${shared.badge} ${styles.status}`} data-status={booking.status === "active" ? "mine" : booking.status}>
           {statusLabels[booking.status]}
@@ -134,8 +134,9 @@ export function BookingPanels({ upcoming, history, inProgress }: {
         <p className={shared.muted}>После отмены слот станет доступен другим пользователям.</p>
         {selected && (
           <div className={shared.summary}>
-            <strong>Аудитория {selected.roomNumber} · Корпус {selected.building}</strong>
+            <strong>Аудитория {selected.roomNumber}</strong>
             <span>{formatBookingTime(selected, true)}</span>
+            <span>{selected.subjectName}</span>
           </div>
         )}
         <div className={shared.dialogActions}>

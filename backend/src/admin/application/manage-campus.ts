@@ -26,15 +26,13 @@ export class ManageCampus {
   listSlots(date: string) { return this.slots.listCampusDay(date); }
   listBookings(date: string) { return this.bookings.listCampusDay(date); }
 
-  async addRoom(roomNumber: unknown, roomBuilding: unknown, capacity: unknown) {
+  async addRoom(roomNumber: unknown) {
     const number = trimmed(roomNumber, 50);
-    const building = trimmed(roomBuilding, 50);
-    if (!number || !building || typeof capacity !== "number" ||
-        !Number.isInteger(capacity) || capacity < 1 || capacity > 2147483647) {
+    if (!number || /\p{Cc}/u.test(number)) {
       return { status: "invalid" } as const;
     }
 
-    const room = await this.rooms.add({ number, building, capacity });
+    const room = await this.rooms.add({ number });
     return room ? { status: "created", room } as const : { status: "conflict" } as const;
   }
 

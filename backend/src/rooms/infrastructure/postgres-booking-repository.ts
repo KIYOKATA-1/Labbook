@@ -12,7 +12,7 @@ const bookingStatus = `CASE WHEN booking.cancelled_at IS NOT NULL THEN 'cancelle
                             WHEN booking.starts_at <= now() THEN 'in_progress'
                             ELSE 'active' END`;
 const bookingFields = `booking.id, booking.room_id AS "roomId", room.number AS "roomNumber",
-                       room.building, booking.starts_at AS "startsAt", booking.ends_at AS "endsAt"`;
+                       COALESCE(booking.subject_name, 'Забронировано') AS "subjectName", booking.starts_at AS "startsAt", booking.ends_at AS "endsAt"`;
 
 type Interval = Pick<Booking, "startsAt" | "endsAt">;
 
@@ -23,12 +23,12 @@ export class PostgresBookingRepository implements BookingRepository, MyBookingsR
     this.pool = pool;
   }
 
-  create(roomId: string, startsAt: Date, endsAt: Date, userId: string) {
-    return this.createLocked(roomId, { startsAt, endsAt }, userId);
+  create(roomId: string, startsAt: Date, endsAt: Date, userId: string, subjectName: string) {
+    return this.createLocked(roomId, { startsAt, endsAt }, userId, subjectName);
   }
 
-  createForSlot(roomId: string, slotId: string, userId: string) {
-    return this.createLocked(roomId, slotId, userId);
+  createForSlot(roomId: string, slotId: string, userId: string, subjectName: string) {
+    return this.createLocked(roomId, slotId, userId, subjectName);
   }
 
   async listByUser(userId: string) {
@@ -92,7 +92,7 @@ export class PostgresBookingRepository implements BookingRepository, MyBookingsR
     }
   }
 
-  private async createLocked(roomId: string, source: Interval | string, userId: string): Promise<CreateBookingResult> {
+  private async createLocked(roomId: string, source: Interval | string, userId: string, subjectName: string): Promise<CreateBookingResult> {
     const client = await this.pool.connect();
     let committed = false;
 
@@ -118,8 +118,8 @@ export class PostgresBookingRepository implements BookingRepository, MyBookingsR
       if (!slotId && startsAt.getTime() < Date.now()) return { status: "invalid-time" };
 
       const { rows } = await client.query<Booking>(
-        `INSERT INTO bookings (id, room_id, starts_at, ends_at, slot_id, user_id)
-         SELECT $4, $1, $2, $3, $5, $6
+        `INSERT INTO bookings (id, room_id, starts_at, ends_at, slot_id, user_id, subject_name)
+         SELECT $4, $1, $2, $3, $5, $6, $7
          WHERE NOT EXISTS (
            SELECT 1 FROM schedule_entries
            WHERE room_id = $1 AND starts_at < $3 AND ends_at > $2
@@ -129,8 +129,8 @@ export class PostgresBookingRepository implements BookingRepository, MyBookingsR
          )
          ON CONFLICT (slot_id) WHERE cancelled_at IS NULL DO NOTHING
          RETURNING id, room_id AS "roomId", starts_at AS "startsAt",
-                   ends_at AS "endsAt", created_at AS "createdAt"`,
-        [roomId, startsAt, endsAt, randomUUID(), slotId, userId],
+                   ends_at AS "endsAt", created_at AS "createdAt", subject_name AS "subjectName"`,
+        [roomId, startsAt, endsAt, randomUUID(), slotId, userId, subjectName],
       );
 
       if (rows.length === 0) return { status: "conflict" };

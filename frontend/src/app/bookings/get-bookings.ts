@@ -4,7 +4,7 @@ export interface MyBooking {
   id: string;
   roomId: string;
   roomNumber: string;
-  building: string;
+  subjectName: string;
   startsAt: string;
   endsAt: string;
   status: "active" | "in_progress" | "completed" | "cancelled";
@@ -23,7 +23,7 @@ function isBooking(value: unknown): value is MyBooking {
     "id" in value && typeof value.id === "string" &&
     "roomId" in value && typeof value.roomId === "string" &&
     "roomNumber" in value && typeof value.roomNumber === "string" &&
-    "building" in value && typeof value.building === "string" &&
+    "subjectName" in value && typeof value.subjectName === "string" &&
     "startsAt" in value && typeof value.startsAt === "string" &&
     "endsAt" in value && typeof value.endsAt === "string" &&
     Date.parse(value.endsAt) > Date.parse(value.startsAt) &&

@@ -30,17 +30,17 @@ export function createAdminRouter(campus: ManageCampus, sessions: Sessions) {
   router.get("/bookings", datedList((date) => campus.listBookings(date)));
 
   router.post("/rooms", sameOrigin, json(), async (request, response) => {
-    const { number, building, capacity } = request.body ?? {};
-    const result = await campus.addRoom(number, building, capacity);
+    const { number } = request.body ?? {};
+    const result = await campus.addRoom(number);
     switch (result.status) {
       case "created":
         response.status(201).json(result.room);
         break;
       case "invalid":
-        response.status(400).json({ message: "Укажите номер, корпус и целую вместимость от одного места" });
+        response.status(400).json({ message: "Укажите номер аудитории длиной до 50 символов" });
         break;
       case "conflict":
-        response.status(409).json({ message: "Аудитория с таким номером уже есть в этом корпусе" });
+        response.status(409).json({ message: "Аудитория с таким номером уже существует" });
         break;
     }
   });

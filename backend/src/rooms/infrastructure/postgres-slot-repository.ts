@@ -46,7 +46,7 @@ export class PostgresSlotRepository implements SlotRepository {
 
   async listCampusDay(date: string) {
     const { rows } = await this.pool.query<CampusSlot>(
-      `SELECT ${slotFields}, room.id AS "roomId", room.number AS "roomNumber", room.building,
+      `SELECT ${slotFields}, room.id AS "roomId", room.number AS "roomNumber",
               CASE ${slotStatus} END AS status
        FROM room_slots AS slot JOIN rooms AS room ON room.id = slot.room_id
        WHERE slot.starts_at >= ($1::date::timestamp AT TIME ZONE 'Asia/Almaty')
@@ -96,7 +96,7 @@ export class PostgresSlotRepository implements SlotRepository {
 
       await client.query("COMMIT");
       committed = true;
-      return { status: "created", slot: { ...slot, roomId, roomNumber: room.number, building: room.building } };
+      return { status: "created", slot: { ...slot, roomId, roomNumber: room.number } };
     } finally {
       await releaseTransaction(client, committed);
     }

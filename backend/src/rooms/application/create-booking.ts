@@ -12,6 +12,12 @@ function parseInstant(value: unknown): Date | null {
   return Number.isFinite(date.getTime()) ? date : null;
 }
 
+function parseSubjectName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.trim();
+  return name && [...name].length <= 120 && !name.includes("\u0000") ? name : null;
+}
+
 export class CreateBooking {
   private readonly repository: BookingRepository;
 
@@ -19,11 +25,14 @@ export class CreateBooking {
     this.repository = repository;
   }
 
-  forSlot(roomId: string, slotId: string, userId: string) {
-    return this.repository.createForSlot(roomId, slotId, userId);
+  forSlot(roomId: string, slotId: string, userId: string, subjectInput: unknown): Promise<CreateBookingResult> {
+    const subjectName = parseSubjectName(subjectInput);
+    if (!subjectName) return Promise.resolve({ status: "invalid-subject" });
+
+    return this.repository.createForSlot(roomId, slotId, userId, subjectName);
   }
 
-  execute(roomId: string, startsAtInput: unknown, endsAtInput: unknown, userId: string): Promise<CreateBookingResult> {
+  execute(roomId: string, startsAtInput: unknown, endsAtInput: unknown, userId: string, subjectInput: unknown): Promise<CreateBookingResult> {
     const startsAt = parseInstant(startsAtInput);
     const endsAt = parseInstant(endsAtInput);
 
@@ -31,6 +40,9 @@ export class CreateBooking {
       return Promise.resolve({ status: "invalid-time" });
     }
 
-    return this.repository.create(roomId, startsAt, endsAt, userId);
+    const subjectName = parseSubjectName(subjectInput);
+    if (!subjectName) return Promise.resolve({ status: "invalid-subject" });
+
+    return this.repository.create(roomId, startsAt, endsAt, userId, subjectName);
   }
 }

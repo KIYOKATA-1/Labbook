@@ -4,12 +4,12 @@ export interface Booking {
   readonly startsAt: Date;
   readonly endsAt: Date;
   readonly createdAt: Date;
+  readonly subjectName: string;
 }
 
 export type BookingStatus = "active" | "in_progress" | "completed" | "cancelled";
 
-export interface MyBooking extends Pick<Booking, "id" | "roomId" | "startsAt" | "endsAt"> {
+export interface MyBooking extends Pick<Booking, "id" | "roomId" | "startsAt" | "endsAt" | "subjectName"> {
   readonly roomNumber: string;
-  readonly building: string;
   readonly status: BookingStatus;
 }

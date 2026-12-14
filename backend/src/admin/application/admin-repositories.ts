@@ -14,14 +14,13 @@ export interface NewSlot {
 export interface CampusSlot extends RoomSlot {
   roomId: string;
   roomNumber: string;
-  building: string;
 }
 
 export interface CampusBooking {
   id: string;
   roomNumber: string;
-  building: string;
   userName: string | null;
+  subjectName: string;
   startsAt: Date;
   endsAt: Date;
   status: BookingStatus;

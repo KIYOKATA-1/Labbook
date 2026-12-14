@@ -2,7 +2,9 @@ import type { Pool } from "pg";
 import type { ScheduleRepository } from "../application/schedule-repository.ts";
 import type { ScheduleEntry } from "../domain/schedule-entry.ts";
 
-type ScheduleRow = ScheduleEntry | { title: null; startsAt: null; endsAt: null };
+type ScheduleRow =
+  | (Omit<ScheduleEntry, "isOwnBooking"> & { isOwnBooking: boolean | null })
+  | { title: null; startsAt: null; endsAt: null; isOwnBooking: null };
 
 export class PostgresScheduleRepository implements ScheduleRepository {
   private readonly pool: Pool;
@@ -13,13 +15,13 @@ export class PostgresScheduleRepository implements ScheduleRepository {
 
   async listForDay(roomId: string, date: string, userId: string | null): Promise<readonly ScheduleEntry[] | null> {
     const { rows } = await this.pool.query<ScheduleRow>(
-      `SELECT entry.title, entry.starts_at AS "startsAt", entry.ends_at AS "endsAt"
+      `SELECT entry.title, entry.starts_at AS "startsAt", entry.ends_at AS "endsAt", entry.is_own_booking AS "isOwnBooking"
        FROM rooms AS room
        LEFT JOIN (
-         SELECT id, room_id, title, starts_at, ends_at FROM schedule_entries
+         SELECT id, room_id, title, starts_at, ends_at, false AS is_own_booking FROM schedule_entries
          UNION ALL
-         SELECT id::text, room_id, CASE WHEN user_id = $3 THEN 'Моя бронь' ELSE 'Забронировано' END,
-                starts_at, ends_at FROM bookings WHERE cancelled_at IS NULL
+         SELECT id::text, room_id, COALESCE(subject_name, 'Забронировано'),
+                starts_at, ends_at, user_id = $3 FROM bookings WHERE cancelled_at IS NULL
        ) AS entry
          ON entry.room_id = room.id
          AND entry.starts_at < (($2::date + 1)::timestamp AT TIME ZONE 'Asia/Almaty')
@@ -30,6 +32,8 @@ export class PostgresScheduleRepository implements ScheduleRepository {
     );
 
     if (rows.length === 0) return null;
-    return rows.filter((row) => row.title !== null);
+    return rows.filter((row) => row.title !== null).map(({ isOwnBooking, ...entry }) =>
+      isOwnBooking ? { ...entry, isOwnBooking: true } : entry,
+    );
   }
 }

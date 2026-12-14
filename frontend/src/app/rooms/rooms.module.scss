@@ -129,7 +129,7 @@
   & > .muted, .scheduleHeader .muted { font-size: .875rem; }
 }
 
-.filter, .dateForm input, .secondary, .primary {
+.dateForm input, .secondary, .primary {
   min-height: 2.5rem;
   padding: .55rem .8rem;
   border: 1px solid #bccce94d;
@@ -141,15 +141,6 @@
   font-weight: 650;
 }
 
-.filter {
-  width: 100%;
-  margin-block: .75rem;
-  cursor: pointer;
-  text-align: center;
-
-  option { background: #1a2539; }
-}
-
 .rooms, .slotList {
   list-style: none;
   margin: 0;
@@ -157,7 +148,7 @@
   display: grid;
 }
 
-.rooms { gap: .75rem; }
+.rooms { gap: .75rem; margin-top: .75rem; }
 
 .room {
   display: grid;
@@ -171,7 +162,6 @@
   border: 1px solid #b8cdef25;
   background: #a7c5e80e;
 
-  small { display: block; color: #adbed6; margin-top: .15rem; font-size: .8125rem; }
   &[aria-current], &:hover { background: #61a4fa22; border-color: #61a4fa9e; }
 }
 
@@ -394,4 +384,23 @@
   }
   .accountNav .navLink { flex: 1; text-align: center; padding: .75rem .4rem; }
   .main { padding-bottom: 4.75rem; }
+}
+
+
+.subjectForm {
+  display: grid;
+  gap: .9rem;
+
+  label { display: grid; gap: .4rem; font-size: .875rem; font-weight: 600; }
+
+  input {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: .6rem .8rem;
+    border: 1px solid #bbd0ee46;
+    border-radius: .65rem;
+    color: inherit;
+    background: #122036;
+    font: inherit;
+  }
 }

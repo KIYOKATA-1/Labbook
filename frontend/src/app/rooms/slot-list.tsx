@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition, type SubmitEvent } from "react";
 import { bookSlot, type BookingFeedback } from "./book-slot";
 import { campusDate, campusInterval } from "./campus-time";
 import type { RoomSlot } from "./get-slots";
@@ -18,43 +18,45 @@ export interface ScheduleRow {
 const statusLabels = { available: "Свободно", occupied: "Занято", past: "Прошло", mine: "Моя бронь" };
 
 export function SlotList({ room, date, rows, signedIn }: {
-  room: { id: string; number: string; building: string };
+  room: { id: string; number: string };
   date: string;
   rows: ScheduleRow[];
   signedIn: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<ScheduleRow | null>(null);
+  const [subjectName, setSubjectName] = useState("");
   const [feedback, setFeedback] = useState<BookingFeedback | null>(null);
   const [pending, startTransition] = useTransition();
 
   function choose(row: ScheduleRow) {
     setFeedback(null);
     setSelected(row);
+    setSubjectName("");
     dialog.current?.showModal();
   }
 
-  function confirm() {
+  function confirm(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
     if (pending || !selected?.slotId) return;
 
     const slotId = selected.slotId;
     startTransition(async () => {
       let result: BookingFeedback;
       try {
-        result = await bookSlot(room.id, slotId);
+        result = await bookSlot(room.id, slotId, subjectName);
       } catch {
         result = { status: "error", message: "Не удалось подтвердить бронь. Повторите попытку." };
       }
       setFeedback(result);
-      dialog.current?.close();
+      if (result.status === "success") dialog.current?.close();
     });
   }
 
   return (
     <>
-      {feedback && (
-        <p role={feedback.status === "success" ? "status" : "alert"} className={styles.feedback}
-          data-success={feedback.status === "success"}>
+      {feedback?.status === "success" && (
+        <p role="status" className={styles.feedback} data-success="true">
           {feedback.message}
         </p>
       )}
@@ -92,16 +94,27 @@ export function SlotList({ room, date, rows, signedIn }: {
         <p className={styles.muted}>Проверьте аудиторию и время перед бронированием.</p>
         {selected && (
           <div className={styles.summary}>
-            <strong>Аудитория {room.number} · Корпус {room.building}</strong>
+            <strong>Аудитория {room.number}</strong>
             <span>{campusDate(date, { dateStyle: "long" })} · {campusInterval(selected.startsAt, selected.endsAt)}</span>
           </div>
         )}
-        <div className={styles.dialogActions}>
-          <button type="button" className={styles.secondary} disabled={pending} onClick={() => dialog.current?.close()}>Назад</button>
-          <button type="button" className={styles.primary} disabled={pending} onClick={confirm}>
-            {pending ? "Подтверждаем…" : "Подтвердить бронь"}
-          </button>
-        </div>
+        <form className={styles.subjectForm} onSubmit={confirm}>
+          <label>
+            Название предмета
+            <input value={subjectName} onChange={(event) => setSubjectName(event.target.value)}
+              name="subjectName" placeholder="Например, Базы данных" required maxLength={120}
+              aria-describedby={feedback && feedback.status !== "success" ? "booking-error" : undefined} />
+          </label>
+          {feedback && feedback.status !== "success" && (
+            <p id="booking-error" role="alert" className={styles.feedback}>{feedback.message}</p>
+          )}
+          <div className={styles.dialogActions}>
+            <button type="button" className={styles.secondary} disabled={pending} onClick={() => dialog.current?.close()}>Назад</button>
+            <button type="submit" className={styles.primary} disabled={pending}>
+              {pending ? "Подтверждаем…" : "Подтвердить бронь"}
+            </button>
+          </div>
+        </form>
       </dialog>
     </>
   );

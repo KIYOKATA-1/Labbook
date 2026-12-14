@@ -23,7 +23,7 @@ export async function register(_state: string, form: FormData): Promise<string> 
   if (typeof password !== "string" || !password) return "Укажите пароль";
   if (password !== confirmation) return "Пароли не совпадают";
 
-  return authenticate("register", { name, email, password });
+  return authenticate("register", { name, email, password, passwordConfirmation: confirmation });
 }
 
 async function authenticate(mode: "login" | "register", credentials: Record<string, string>): Promise<string> {

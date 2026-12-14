@@ -55,7 +55,7 @@ export function createRoomsRouter(
     response.json(await slots.listForDay(request.params.roomId, date, user?.id ?? null));
   });
 
-  router.post("/:roomId/slots/:slotId/bookings", sameOrigin, authorizeBooking, createSlotBookingHandler(createBooking));
+  router.post("/:roomId/slots/:slotId/bookings", sameOrigin, authorizeBooking, json(), createSlotBookingHandler(createBooking));
 
   return router;
 }

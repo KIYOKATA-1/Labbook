@@ -4,7 +4,6 @@ import type { Room } from "../rooms/get-rooms";
 export interface CampusSlot {
   id: string;
   roomNumber: string;
-  building: string;
   startsAt: string;
   endsAt: string;
   status: "available" | "occupied" | "past";
@@ -13,11 +12,11 @@ export interface CampusSlot {
 export interface CampusBooking {
   id: string;
   roomNumber: string;
-  building: string;
   startsAt: string;
   endsAt: string;
   status: "active" | "in_progress" | "completed" | "cancelled";
   userName: string | null;
+  subjectName: string;
 }
 
 interface AdminLists {

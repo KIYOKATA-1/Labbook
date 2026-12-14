@@ -1,4 +1,5 @@
 import { json, Router } from "express";
+import { normalizeRegistrationEmail } from "./registration-input.ts";
 import { isValidPassword } from "./password.ts";
 import { readSessionToken, sameOrigin, sessionCookie } from "./session-http.ts";
 import { sessionLifetimeSeconds, type Sessions } from "./sessions.ts";
@@ -32,16 +33,17 @@ export function createAuthRouter(sessions: Sessions) {
     response.json(login.user);
   });
 
-  router.post("/register", sameOrigin, json({ limit: "8kb" }), async (request, response) => {
+  router.post("/register", sameOrigin, json({ limit: "16kb" }), async (request, response) => {
     const name = typeof request.body?.name === "string" ? request.body.name.trim() : "";
-    const email = typeof request.body?.email === "string" ? request.body.email.trim().toLowerCase() : "";
+    const email = normalizeRegistrationEmail(request.body?.email);
     const password: unknown = request.body?.password;
+    const confirmation: unknown = request.body?.passwordConfirmation;
 
     if (!name || name.length > 100 || /\p{Cc}/u.test(name)) {
       response.status(400).json({ message: "Укажите имя длиной до 100 символов" });
       return;
     }
-    if (email.length > 254 || !/^[^\s@\p{C}]+@[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)+$/u.test(email)) {
+    if (!email) {
       response.status(400).json({ message: "Укажите корректный email" });
       return;
     }
@@ -50,8 +52,13 @@ export function createAuthRouter(sessions: Sessions) {
       return;
     }
 
+    if (password !== confirmation) {
+      response.status(400).json({ message: "Пароли не совпадают" });
+      return;
+    }
+
     const registration = await sessions.register(name, email, password, readSessionToken(request));
-    if (!registration) {
+    if (registration.status === "conflict") {
       response.status(409).json({ message: "Аккаунт с таким email уже существует" });
       return;
     }

@@ -25,11 +25,12 @@ export const openApi = {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["name", "email", "password"],
+                required: ["name", "email", "password", "passwordConfirmation"],
                 properties: {
                   name: { type: "string", minLength: 1, maxLength: 100 },
                   email: { type: "string", format: "email", maxLength: 254 },
                   password: { type: "string", format: "password", minLength: 1, maxLength: 1024 },
+                  passwordConfirmation: { type: "string", format: "password", minLength: 1, maxLength: 1024 },
                 },
               },
             },
@@ -41,7 +42,7 @@ export const openApi = {
             headers: { "Set-Cookie": { schema: { type: "string" } } },
             content: { "application/json": { schema: { $ref: "#/components/schemas/User" } } },
           },
-          "400": { description: "Некорректное имя, email или пароль" },
+          "400": { description: "Некорректные данные или пароли не совпадают" },
           "409": { description: "Аккаунт с таким email уже существует" },
         },
       },
@@ -65,18 +66,16 @@ export const openApi = {
           required: true,
           content: { "application/json": { schema: {
             type: "object",
-            required: ["number", "building", "capacity"],
+            required: ["number"],
             properties: {
-              number: { type: "string", example: "Б-215" },
-              building: { type: "string", example: "Б" },
-              capacity: { type: "integer", minimum: 1, example: 20 },
+              number: { type: "string", minLength: 1, maxLength: 50, example: "700" },
             },
           } } },
         },
         responses: {
           "201": { description: "Аудитория добавлена" },
-          "400": { description: "Некорректный номер, корпус или вместимость" },
-          "409": { description: "Номер уже существует в этом корпусе" },
+          "400": { description: "Некорректный номер аудитории" },
+          "409": { description: "Аудитория с таким номером уже существует" },
           ...adminErrors,
         },
       },
@@ -248,7 +247,7 @@ export const openApi = {
     "/rooms/{roomId}/schedule": {
       get: {
         summary: "Получить расписание аудитории на дату",
-        description: "День определяется в Asia/Almaty. Ответ включает занятия и брони, пересекающие выбранный день, в порядке времени начала. Брони имеют название «Забронировано».",
+        description: "День определяется в Asia/Almaty. Ответ включает занятия и брони, пересекающие выбранный день, в порядке времени начала. Брони показывают название предмета. Для старых записей используется «Забронировано».",
         operationId: "getRoomSchedule",
         parameters: [
           {
@@ -312,12 +311,20 @@ export const openApi = {
           { name: "roomId", in: "path", required: true, schema: { type: "string" } },
           { name: "slotId", in: "path", required: true, schema: { type: "string", format: "uuid" } },
         ],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: {
+            type: "object",
+            required: ["subjectName"],
+            properties: { subjectName: { $ref: "#/components/schemas/BookingSubject" } },
+          } } },
+        },
         responses: {
           "201": {
             description: "Бронь подтверждена",
             content: { "application/json": { schema: { $ref: "#/components/schemas/Booking" } } },
           },
-          "400": { description: "Время слота уже наступило" },
+          "400": { description: "Время слота уже наступило или название предмета некорректно" },
           "401": { description: "Требуется вход" },
           "404": { description: "Аудитория или слот не найдены" },
           "409": { description: "Этот слот уже занят" },
@@ -344,13 +351,15 @@ export const openApi = {
             "application/json": {
               schema: {
                 type: "object",
-                required: ["startsAt", "endsAt"],
+                required: ["startsAt", "endsAt", "subjectName"],
                 properties: {
+                  subjectName: { $ref: "#/components/schemas/BookingSubject" },
                   startsAt: { $ref: "#/components/schemas/BookingInstant" },
                   endsAt: { $ref: "#/components/schemas/BookingInstant" },
                 },
               },
               example: {
+                subjectName: "Базы данных",
                 startsAt: "2030-12-16T10:00:00+05:00",
                 endsAt: "2030-12-16T11:00:00+05:00",
               },
@@ -366,7 +375,7 @@ export const openApi = {
               },
             },
           },
-          "400": { description: "Неверное время или интервал уже начался" },
+          "400": { description: "Некорректное время или название предмета" },
           "401": { description: "Требуется вход" },
           "404": { description: "Аудитория не найдена" },
           "409": { description: "Интервал пересекается с занятием или бронью" },
@@ -383,8 +392,8 @@ export const openApi = {
       CampusSlot: {
         allOf: [
           { $ref: "#/components/schemas/RoomSlot" },
-          { type: "object", required: ["roomId", "roomNumber", "building"], properties: {
-            roomId: { type: "string" }, roomNumber: { type: "string" }, building: { type: "string" },
+          { type: "object", required: ["roomId", "roomNumber"], properties: {
+            roomId: { type: "string" }, roomNumber: { type: "string" },
           } },
         ],
       },
@@ -396,12 +405,12 @@ export const openApi = {
       },
       MyBooking: {
         type: "object",
-        required: ["id", "roomId", "roomNumber", "building", "startsAt", "endsAt", "status"],
+        required: ["id", "roomId", "roomNumber", "subjectName", "startsAt", "endsAt", "status"],
         properties: {
           id: { type: "string", format: "uuid" },
           roomId: { type: "string" },
           roomNumber: { type: "string", example: "Б-312" },
-          building: { type: "string", example: "Б" },
+          subjectName: { $ref: "#/components/schemas/BookingSubject" },
           startsAt: { $ref: "#/components/schemas/BookingInstant" },
           endsAt: { $ref: "#/components/schemas/BookingInstant" },
           status: { type: "string", enum: ["active", "in_progress", "completed", "cancelled"] },
@@ -419,12 +428,10 @@ export const openApi = {
       },
       Room: {
         type: "object",
-        required: ["id", "number", "building", "capacity"],
+        required: ["id", "number"],
         properties: {
           id: { type: "string", example: "a-204" },
-          number: { type: "string", example: "А-204" },
-          building: { type: "string", example: "А" },
-          capacity: { type: "integer", minimum: 1, example: 24 },
+          number: { type: "string", example: "700" },
         },
       },
       ScheduleEntry: {
@@ -432,6 +439,7 @@ export const openApi = {
         required: ["title", "startsAt", "endsAt"],
         properties: {
           title: { type: "string", example: "Базы данных" },
+          isOwnBooking: { type: "boolean", description: "Возвращается со значением true только для владельца брони" },
           startsAt: { type: "string", format: "date-time", example: "2026-12-14T04:00:00.000Z" },
           endsAt: { type: "string", format: "date-time", example: "2026-12-14T05:30:00.000Z" },
         },
@@ -446,6 +454,7 @@ export const openApi = {
           status: { type: "string", enum: ["available", "occupied", "past", "mine"] },
         },
       },
+      BookingSubject: { type: "string", minLength: 1, maxLength: 120, example: "Базы данных" },
       BookingInstant: {
         type: "string",
         format: "date-time",
@@ -453,12 +462,13 @@ export const openApi = {
       },
       Booking: {
         type: "object",
-        required: ["id", "roomId", "startsAt", "endsAt", "createdAt"],
+        required: ["id", "roomId", "startsAt", "endsAt", "createdAt", "subjectName"],
         properties: {
           id: { type: "string", format: "uuid" },
           roomId: { type: "string", example: "b-312" },
           startsAt: { $ref: "#/components/schemas/BookingInstant" },
           endsAt: { $ref: "#/components/schemas/BookingInstant" },
+          subjectName: { $ref: "#/components/schemas/BookingSubject" },
           createdAt: { $ref: "#/components/schemas/BookingInstant" },
         },
       },

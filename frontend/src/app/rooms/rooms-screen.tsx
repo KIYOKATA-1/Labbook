@@ -6,15 +6,14 @@ import { getSchedule } from "./[roomId]/get-schedule";
 import { campusDate, campusToday } from "./campus-time";
 import { getRooms, type Room } from "./get-rooms";
 import { getSlots } from "./get-slots";
-import { RetryButton, RoomFilter } from "./room-controls";
+import { RetryButton } from "./room-controls";
 import { SlotList, type ScheduleRow } from "./slot-list";
 import styles from "./rooms.module.scss";
 
-export type RoomQuery = { room?: string; building?: string; date?: string };
+export type RoomQuery = { room?: string; date?: string };
 
-function roomLink(room: string, date: string, building: string) {
+function roomLink(room: string, date: string) {
   const params = new URLSearchParams({ room, date });
-  if (building) params.set("building", building);
   return `/rooms?${params}`;
 }
 
@@ -23,11 +22,6 @@ const plural = new Intl.PluralRules("ru");
 function roomCount(count: number) {
   const form = plural.select(count);
   return `${count} ${form === "one" ? "аудитория" : form === "few" ? "аудитории" : "аудиторий"}`;
-}
-
-function places(count: number) {
-  const form = plural.select(count);
-  return `${count} ${form === "one" ? "место" : form === "few" ? "места" : "мест"}`;
 }
 
 function LoadError({ title }: { title: string }) {
@@ -55,11 +49,17 @@ async function Schedule({ room, date }: { room: Room; date: string }) {
   if (schedule.status === "not-found") return <p role="alert">Аудитория не найдена</p>;
   if (schedule.status !== "ok" || !slots) return <LoadError title="Не удалось загрузить расписание" />;
 
-  const rows: ScheduleRow[] = slots.map((slot) => ({ ...slot, slotId: slot.id }));
-  const slotIntervals = new Set(slots.map((slot) => `${slot.startsAt}/${slot.endsAt}`));
+  const toInterval = (entry: { startsAt: string; endsAt: string }) => `${entry.startsAt}/${entry.endsAt}`;
+  const entriesByInterval = new Map(schedule.entries.map((entry) => [toInterval(entry), entry]));
+  const rows: ScheduleRow[] = slots.map((slot) => ({
+    ...slot,
+    slotId: slot.id,
+    title: entriesByInterval.get(toInterval(slot))?.title,
+  }));
+  const slotIntervals = new Set(slots.map(toInterval));
   for (const entry of schedule.entries) {
-    if (!slotIntervals.has(`${entry.startsAt}/${entry.endsAt}`)) {
-      rows.push({ ...entry, status: entry.title === "Моя бронь" ? "mine" : "occupied" });
+    if (!slotIntervals.has(toInterval(entry))) {
+      rows.push({ ...entry, status: entry.isOwnBooking ? "mine" : "occupied" });
     }
   }
   rows.sort((first, second) => Date.parse(first.startsAt) - Date.parse(second.startsAt));
@@ -83,11 +83,8 @@ export async function RoomsScreen({ query }: { query: RoomQuery }) {
   const date = typeof query.date === "string" ? query.date : campusToday();
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date) &&
     Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date && !date.startsWith("0000");
-  const buildings = [...new Set(rooms?.map((room) => room.building))].sort((a, b) => a.localeCompare(b, "ru"));
-  const building = buildings.find((item) => item === query.building) ?? "";
-  const filtered = rooms?.filter((room) => !building || room.building === building) ?? [];
   const unknown = Boolean(query.room && rooms && !rooms.some((room) => room.id === query.room));
-  const room = unknown ? undefined : filtered.find((item) => item.id === query.room) ?? filtered[0];
+  const room = unknown ? undefined : rooms?.find((item) => item.id === query.room) ?? rooms?.[0];
 
   return (
     <main className={styles.main}>
@@ -97,18 +94,15 @@ export async function RoomsScreen({ query }: { query: RoomQuery }) {
           <h2 id="catalog-title">Компьютерные классы</h2>
           {rooms === null ? <LoadError title="Не удалось загрузить аудитории" /> : (
             <>
-              <p className={styles.muted}>{roomCount(filtered.length)}</p>
-              <RoomFilter buildings={buildings} building={building} roomId={room?.id} date={date} />
-              {filtered.length === 0 ? <p className={styles.muted}>Аудиторий пока нет</p> : (
+              <p className={styles.muted}>{roomCount(rooms.length)}</p>
+              {rooms.length === 0 ? <p className={styles.muted}>Аудиторий пока нет</p> : (
                 <ul className={styles.rooms}>
-                  {filtered.map((item) => (
+                  {rooms.map((item) => (
                     <li key={item.id}>
-                      <Link href={roomLink(item.id, date, building)} scroll={false}
+                      <Link href={roomLink(item.id, date)} scroll={false}
                         className={styles.room} aria-current={item.id === room?.id ? "true" : undefined}>
                         <span className={styles.roomIcon} aria-hidden="true"><span className={styles.monitor} /></span>
-                        <span><strong>{item.number}</strong>
-                          <small>Корпус {item.building} · {places(item.capacity)}</small>
-                        </span>
+                        <strong>Аудитория {item.number}</strong>
                         <span className={styles.chevron} aria-hidden="true">›</span>
                       </Link>
                     </li>
@@ -121,13 +115,12 @@ export async function RoomsScreen({ query }: { query: RoomQuery }) {
         <section className={styles.panel} aria-labelledby="schedule-title">
           <div className={styles.scheduleHeader}>
             <div>
-              <h2 id="schedule-title">Расписание{room && ` · ${room.number}`}</h2>
+              <h2 id="schedule-title">Расписание{room && ` · Аудитория ${room.number}`}</h2>
               {validDate && <p className={styles.muted}>{campusDate(date, { weekday: "long", day: "numeric", month: "long" })}</p>}
             </div>
             {room && (
               <Form action="/rooms" className={styles.dateForm} scroll={false} key={date}>
                 <input type="hidden" name="room" value={room.id} />
-                {building && <input type="hidden" name="building" value={building} />}
                 <input type="date" name="date" aria-label="Дата расписания" defaultValue={validDate ? date : ""} required />
                 <button className={styles.secondary} type="submit">Показать</button>
               </Form>

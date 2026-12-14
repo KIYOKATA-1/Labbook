@@ -49,7 +49,7 @@ export class Sessions {
       );
       const session = user ? await this.issueSession(client, user, previousToken) : null;
       await client.query("COMMIT");
-      return session;
+      return session ? { status: "created", ...session } as const : { status: "conflict" } as const;
     } catch (error) {
       try {
         await client.query("ROLLBACK");

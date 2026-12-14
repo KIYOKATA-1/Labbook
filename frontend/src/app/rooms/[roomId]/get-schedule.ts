@@ -2,6 +2,7 @@ import { fetchWithSession } from "../../auth/session";
 
 export interface ScheduleEntry {
   title: string;
+  isOwnBooking?: true;
   startsAt: string;
   endsAt: string;
 }
