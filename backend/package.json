@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@10.28.0",
-  "engines": { "node": ">=22.18.0" },
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
     "dev": "node --env-file-if-exists=.env src/index.ts",
     "typecheck": "tsc --noEmit",
@@ -13,11 +15,13 @@
   "type": "module",
   "dependencies": {
     "express": "^5.0.0",
+    "pg": "^8.23.1",
     "swagger-ui-express": "^5.0.0"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",
     "@types/node": "^22.0.0",
+    "@types/pg": "^8.23.1",
     "@types/swagger-ui-express": "^4.1.0",
     "typescript": "~5.9.0"
   }

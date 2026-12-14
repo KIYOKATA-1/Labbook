@@ -1,4 +1,6 @@
-interface Room {
+import { fetchApi } from "./fetch-api";
+
+export interface Room {
   id: string;
   number: string;
   building: string;
@@ -18,13 +20,8 @@ function isRoom(value: unknown): value is Room {
 }
 
 export async function getRooms(): Promise<Room[] | null> {
-  const baseUrl = process.env.API_BASE_URL ?? "http://127.0.0.1:8000";
-
   try {
-    const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/rooms`, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(3000),
-    });
+    const response = await fetchApi("/rooms");
 
     if (!response.ok) return null;
 

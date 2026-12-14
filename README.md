@@ -4,16 +4,61 @@ LabBook показывает каталог компьютерных аудит�
 
 ## Установка
 
-Требуются Node.js 22.18+ и pnpm 10.28.0.
+Требуются Node.js 22.18+, pnpm 10.28.0 и Docker с Compose.
 
 ```sh
 pnpm --dir backend install --frozen-lockfile
 pnpm --dir frontend install --frozen-lockfile
 ```
 
-По умолчанию API слушает `127.0.0.1:8000`. Для смены порта скопируйте `backend/.env.example` в `backend/.env` и задайте `PORT`. Чтобы указать другой адрес API, скопируйте `frontend/.env.example` в `frontend/.env.local` и задайте `API_BASE_URL`.
+## PostgreSQL
+
+Из корня проекта создайте локальный файл настроек и запустите PostgreSQL.
+
+```sh
+cp backend/.env.example backend/.env
+docker compose --env-file backend/.env up -d --wait postgres
+```
+
+Compose и Express используют настройки из `backend/.env`. PostgreSQL доступен с хоста на `127.0.0.1:5433`. Данные хранятся в именованном томе `postgres_data`.
+
+Примените миграцию и заполните каталог тестовыми данными.
+
+```sh
+docker compose --env-file backend/.env exec -T postgres \
+  sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backend/db/migrations/001_create_rooms.sql
+
+docker compose --env-file backend/.env exec -T postgres \
+  sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backend/db/migrations/002_create_schedule_entries.sql
+
+docker compose --env-file backend/.env exec -T postgres \
+  sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backend/db/migrations/003_create_bookings.sql
+
+docker compose --env-file backend/.env exec -T postgres \
+  sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backend/db/migrations/004_create_room_slots.sql
+
+docker compose --env-file backend/.env exec -T postgres \
+  sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backend/db/seeds/rooms.sql
+
+docker compose --env-file backend/.env exec -T postgres \
+  sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backend/db/seeds/schedule.sql
+
+docker compose --env-file backend/.env exec -T postgres \
+  sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backend/db/seeds/slots.sql
+```
+
+Повторный seed пропускает существующие аудитории по паре «корпус и номер» и сохраняет их текущую вместимость.
 
 ## Запуск
+
+По умолчанию API слушает `127.0.0.1:8000`. Порт задаётся через `PORT` в `backend/.env`. Чтобы указать другой адрес API, скопируйте `frontend/.env.example` в `frontend/.env.local` и задайте `API_BASE_URL`.
 
 В двух терминалах из корня проекта выполните по одной команде.
 
@@ -25,6 +70,62 @@ pnpm --dir frontend dev
 - [Каталог аудиторий](http://localhost:3000/rooms)
 - [Swagger UI](http://127.0.0.1:8000/docs/)
 
+## Расписание
+
+На [странице «Аудитории»](http://localhost:3000/rooms) выберите корпус и аудиторию. По умолчанию используется текущая дата в часовом поясе `Asia/Almaty`. Выберите дату и нажмите **Показать**, чтобы сохранить её в адресе страницы.
+
+Seed слотов добавляет готовые интервалы для А-204 и Б-312 на ближайшие 14 календарных дней, включая текущий день. Повторный запуск добавляет только недостающие интервалы. Чтобы увидеть свободные слоты после окончания текущего дня, выберите завтрашнюю дату.
+
+На **14 декабря 2026 года** в [А-204](http://localhost:3000/rooms/a-204?date=2026-12-14) есть три занятия, а в [Б-312](http://localhost:3000/rooms/b-312?date=2026-12-14) расписание пустое. «Ночной практикум» отображается также [15 декабря](http://localhost:3000/rooms/a-204?date=2026-12-15), поскольку длится с 23:30 до 00:30 по местному времени.
+
+Если стандартные порты заняты, запустите приложения в двух терминалах с такими настройками.
+
+```sh
+PORT=8001 pnpm --dir backend dev
+API_BASE_URL=http://127.0.0.1:8001 pnpm --dir frontend dev --port 3001
+```
+
+Для этих портов используйте [ссылку на тестовое расписание](http://localhost:3001/rooms/a-204?date=2026-12-14).
+
+## Бронирование
+
+Нажмите **Выбрать слот**, проверьте аудиторию и время кампуса в диалоге и нажмите **Подтвердить бронь**. Статус подтверждённого слота меняется на «Занято».
+
+Запросите слоты на дату из периода seed и подставьте идентификатор слота со статусом `available`.
+
+```sh
+export LABBOOK_API_URL=http://127.0.0.1:8000
+export LABBOOK_SLOT_DATE=2026-12-15
+curl --fail "$LABBOOK_API_URL/rooms/b-312/slots?date=$LABBOOK_SLOT_DATE"
+export LABBOOK_SLOT_ID=идентификатор_свободного_слота
+curl -i -X POST "$LABBOOK_API_URL/rooms/b-312/slots/$LABBOOK_SLOT_ID/bookings"
+```
+
+Для проверки гонки отправьте два таких POST одновременно с одним новым свободным ID. Один ответ будет `201`, второй — `409`. Время сервер берёт из записи слота в PostgreSQL.
+
+Прежний API бронирования по интервалу также доступен. При запуске API на порту 8001 поменяйте `LABBOOK_API_URL`.
+
+```sh
+export LABBOOK_API_URL=http://127.0.0.1:8000
+curl -i "$LABBOOK_API_URL/rooms/b-312/bookings" \
+  -H 'Content-Type: application/json' \
+  -d '{"startsAt":"2030-12-16T10:00:00+05:00","endsAt":"2030-12-16T11:00:00+05:00"}'
+curl --fail "$LABBOOK_API_URL/rooms/b-312/schedule?date=2030-12-16"
+```
+
+Первый запрос к свободному интервалу возвращает `201`, повторный возвращает `409`. Проверьте, что бронь на 11:00–12:00 доступна сразу после 10:00–11:00. Для проверки конфликта с занятием используйте будущий интервал из расписания А-204.
+
+Для проверки одновременных запросов выберите свободный интервал, например 13:00–14:00. Ожидаются один `201` и один `409`.
+
+```sh
+request='{"startsAt":"2030-12-16T13:00:00+05:00","endsAt":"2030-12-16T14:00:00+05:00"}'
+for attempt in 1 2; do
+  curl -sS -o /dev/null -w '%{http_code}\n' "$LABBOOK_API_URL/rooms/b-312/bookings" \
+    -H 'Content-Type: application/json' -d "$request" &
+done
+wait
+```
+
 ## Проверка
 
 ```sh
@@ -32,14 +133,36 @@ pnpm --dir backend typecheck
 pnpm --dir backend build
 pnpm --dir frontend lint
 pnpm --dir frontend build
+pnpm --dir frontend exec tsc --noEmit
 curl --fail http://127.0.0.1:8000/health
 curl --fail http://127.0.0.1:8000/rooms
+curl --fail 'http://127.0.0.1:8000/rooms/a-204/schedule?date=2026-12-14'
 ```
 
 Для запуска production-сборок выполните после сборки `pnpm --dir backend start` и `pnpm --dir frontend start` в отдельных терминалах.
 
 В Swagger UI раскройте `GET /rooms`, нажмите **Try it out**, затем **Execute**. Ожидаемый результат — HTTP 200 и JSON с двумя аудиториями.
 
-Поменяйте вместимость А-204 на 28 в [InMemoryRoomRepository](backend/src/rooms/infrastructure/in-memory-room-repository.ts), перезапустите API и обновите каталог. После проверки верните 24 и снова перезапустите API. Остановите API и обновите страницу, чтобы увидеть сообщение об ошибке. Запустите API снова и обновите страницу, чтобы вернуть карточки.
+Чтобы проверить обновление каталога из базы, откройте консоль PostgreSQL.
 
-Для подключения другого источника данных реализуйте `RoomRepository` и передайте новый репозиторий в `ListRooms` в [точке запуска API](backend/src/index.ts).
+```sh
+docker compose --env-file backend/.env exec postgres \
+  sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+```sql
+UPDATE rooms SET capacity = 28 WHERE id = 'a-204';
+```
+
+Обновите каталог и проверьте, что у А-204 указано 28 мест. Затем верните 24 места и выйдите из `psql` командой `\q`.
+
+```sql
+UPDATE rooms SET capacity = 24 WHERE id = 'a-204';
+```
+
+Перезапустите контейнер и после перехода PostgreSQL в состояние `healthy` проверьте обе аудитории в каталоге.
+
+```sh
+docker compose --env-file backend/.env restart postgres
+docker compose --env-file backend/.env ps
+```
